@@ -2,7 +2,7 @@ Change Log
 ==========
 
 ## Version 0.37
-_Unreleased_
+_2026-12-01_
 
 * Raise the min SDK of `papa` and `papa-dev` to 26. `papa-safetrace` and `papa-main-trace` stay at 21.
 * **Breaking:** `InteractionUpdated.FrameRendered.frameRenderedUptime` is replaced by `FrameRendered.frameTimes`, read from the FrameMetrics of the windows that drew the frame that shows the interaction's result:
