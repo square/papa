@@ -5,13 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
-import androidx.annotation.RequiresApi
 
 /**
  * A window overlay for displaying dev information. Requires the [SYSTEM_ALERT_WINDOW]
@@ -36,13 +34,8 @@ class WindowOverlay(
 
   private var overlayShown: View? = null
 
-  fun canDrawOverlays(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-    Settings.canDrawOverlays(appContext)
-  } else {
-    true
-  }
+  fun canDrawOverlays(): Boolean = Settings.canDrawOverlays(appContext)
 
-  @RequiresApi(Build.VERSION_CODES.M)
   fun newManageOverlayIntent() =
     Intent(ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${appContext.packageName}"))
 
@@ -76,17 +69,10 @@ class WindowOverlay(
     private val TAG = WindowOverlay::class.java.simpleName
 
     fun newNotTouchableWindowLayoutParams(): WindowManager.LayoutParams {
-      val windowType = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-        @Suppress("DEPRECATION")
-        WindowManager.LayoutParams.TYPE_PHONE
-      } else {
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-      }
-
       return WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.MATCH_PARENT,
-        windowType,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
           WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
         PixelFormat.TRANSLUCENT

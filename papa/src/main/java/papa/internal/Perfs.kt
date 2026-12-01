@@ -84,12 +84,12 @@ internal object Perfs {
   private var reportedFullDrawn = false
 
   private val bindApplicationStartUptimeMillis: Long
-    get() = if (Build.VERSION.SDK_INT >= 24) {
+    get() {
       val reportedStartUptimeMillis = Process.getStartUptimeMillis()
 
       val firstPostAtFrontElapsedUptimeMillis =
         appStartData.firstPostAtFrontElapsedUptimeMillis
-      if (firstPostAtFrontElapsedUptimeMillis != null) {
+      return if (firstPostAtFrontElapsedUptimeMillis != null) {
         val firstPostAtFrontUptimeMillis =
           firstPostAtFrontElapsedUptimeMillis - appStartData.processStartUptimeMillis
         if (firstPostAtFrontUptimeMillis - reportedStartUptimeMillis < 60_000) {
@@ -104,8 +104,6 @@ internal object Perfs {
         // Should not happen: first post at front hasn't run yet
         reportedStartUptimeMillis
       }
-    } else {
-      classInitUptimeMillis
     }
 
   internal fun firstClassLoaded() {
@@ -165,11 +163,8 @@ internal object Perfs {
 
     // "handleBindApplication" because Process.setStartTimes is called from
     // ActivityThread.handleBindApplication
-    val handleBindApplicationElapsedUptimeMillis = if (Build.VERSION.SDK_INT >= 24) {
+    val handleBindApplicationElapsedUptimeMillis =
       Process.getStartUptimeMillis() - processStartUptimeMillis
-    } else {
-      null
-    }
 
     val handler = Handler(Looper.getMainLooper())
     handler.post {

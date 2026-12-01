@@ -17,7 +17,7 @@ android {
   resourcePrefix = "papa_"
 
   defaultConfig {
-    minSdk = 21
+    minSdk = 26
   }
   namespace = "com.squareup.papa.dev.receivers"
 

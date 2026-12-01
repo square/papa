@@ -7,6 +7,7 @@ import papa.InteractionUpdated.EventRecorded
 import papa.InteractionUpdated.Finished
 import papa.InteractionUpdated.FrameRendered
 import papa.InteractionUpdated.Started
+import papa.internal.RenderedFrames
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
@@ -44,6 +45,7 @@ class InteractionRuleClient<EventType : Any>(
     val interactionScope = InteractionScope<EventType>().apply {
       block()
     }
+    RenderedFrames.install()
     val engine = InteractionEngine(updateListener, interactionScope)
     interactionEngines += engine
     return RemovableInteraction {
@@ -113,6 +115,8 @@ private class InteractionEngine<ParentEventType : Any>(
 
     override val sentEvents = mutableListOf<SentEvent<ParentEventType>>()
 
+    private val startFrameMark = RenderedFrames.frameMark()
+
     /**
      * Note: this must implement [Runnable]. A lambda would compile fine but then be wrapped into
      * a runnable on each usage site, which means [android.os.Handler.removeCallbacks] would be
@@ -170,6 +174,7 @@ private class InteractionEngine<ParentEventType : Any>(
       finishingInteractions += this
       addRecordedEvent()
       updateListener.onInteractionUpdate(Finished(sentEvent, this))
+      val finishUptimeNanos = System.nanoTime()
 
       // When compiling with Java11 we get AbstractMethodError at runtime when this is a lambda.
       @Suppress("ObjectLiteralToLambda")
@@ -178,9 +183,15 @@ private class InteractionEngine<ParentEventType : Any>(
           trace.endTrace()
           val interaction = this@RealRunningInteraction
           finishingInteractions -= interaction
-          updateListener.onInteractionUpdate(
-            FrameRendered(sentEvent, interaction, frameRenderedUptime)
-          )
+          RenderedFrames.onFrameRendered(
+            finishUptimeNanos = finishUptimeNanos,
+            mainThreadDoneUptime = frameRenderedUptime,
+            startMark = startFrameMark
+          ) { frameTimes, frameCount ->
+            updateListener.onInteractionUpdate(
+              FrameRendered(sentEvent, interaction, frameTimes, frameCount)
+            )
+          }
         }
       })
       return this
