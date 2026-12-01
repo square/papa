@@ -1,6 +1,11 @@
 Change Log
 ==========
 
+## Version 0.37
+_Unreleased_
+
+* Raise the min SDK of `papa` and `papa-dev` to 26. `papa-safetrace` and `papa-main-trace` stay at 21.
+
 ## Version 0.36
 _2026-10-23_
 

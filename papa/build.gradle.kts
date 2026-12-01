@@ -17,7 +17,7 @@ android {
   resourcePrefix = "papa_"
 
   defaultConfig {
-    minSdk = 21
+    minSdk = 26
     testInstrumentationRunner = "papa.test.utilities.PapaTestInstrumentationRunner"
   }
   namespace = "com.squareup.papa"
