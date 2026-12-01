@@ -21,8 +21,6 @@ fun <EventType : Any> InteractionResultListener<EventType>.asInteractionUpdateLi
           InteractionResult.Canceled(
             data = InteractionResultDataPayload(
               interactionTrigger = update.interaction.interactionTrigger,
-              // This has been removed.
-              runningFrameCount = 0,
               sentEvents = update.interaction.sentEvents
             ),
             cancelUptime = System.nanoTime().nanoseconds,
@@ -36,8 +34,6 @@ fun <EventType : Any> InteractionResultListener<EventType>.asInteractionUpdateLi
           InteractionResult.Canceled(
             data = InteractionResultDataPayload(
               interactionTrigger = update.interaction.interactionTrigger,
-              // This has been removed.
-              runningFrameCount = 0,
               sentEvents = update.interaction.sentEvents
             ),
             cancelUptime = update.event.uptime,
@@ -49,8 +45,6 @@ fun <EventType : Any> InteractionResultListener<EventType>.asInteractionUpdateLi
       is FrameRendered -> {
         val data = InteractionResultDataPayload(
           interactionTrigger = update.interaction.interactionTrigger,
-          // This has been removed.
-          runningFrameCount = 0,
           sentEvents = update.interaction.sentEvents
         )
         when (val frameTimes = update.frameTimes) {
@@ -127,7 +121,6 @@ sealed class InteractionResult<EventType : Any>(
             }, "
         }
       )
-      append("runningFrameCount=$runningFrameCount, ")
       append("events=${sentEvents.map { it.event }}, ")
       interactionTrigger?.let {
         append(
@@ -151,16 +144,10 @@ interface InteractionResultData<EventType : Any> {
    */
   val interactionTrigger: InteractionTrigger?
 
-  /**
-   * The number of frames that were rendered between the first and the last event in [sentEvents]
-   */
-  val runningFrameCount: Int
-
   val sentEvents: List<SentEvent<EventType>>
 }
 
 class InteractionResultDataPayload<EventType : Any>(
   override val interactionTrigger: InteractionTrigger?,
-  override val runningFrameCount: Int,
   override val sentEvents: List<SentEvent<EventType>>
 ) : InteractionResultData<EventType>

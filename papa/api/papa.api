@@ -292,7 +292,6 @@ public abstract interface class papa/InteractionInFlight {
 public abstract class papa/InteractionResult : papa/InteractionResultData {
 	public synthetic fun <init> (Lpapa/InteractionResultData;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getInteractionTrigger ()Lpapa/InteractionTrigger;
-	public fun getRunningFrameCount ()I
 	public fun getSentEvents ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
 }
@@ -312,14 +311,12 @@ public final class papa/InteractionResult$Finished : papa/InteractionResult {
 
 public abstract interface class papa/InteractionResultData {
 	public abstract fun getInteractionTrigger ()Lpapa/InteractionTrigger;
-	public abstract fun getRunningFrameCount ()I
 	public abstract fun getSentEvents ()Ljava/util/List;
 }
 
 public final class papa/InteractionResultDataPayload : papa/InteractionResultData {
-	public fun <init> (Lpapa/InteractionTrigger;ILjava/util/List;)V
+	public fun <init> (Lpapa/InteractionTrigger;Ljava/util/List;)V
 	public fun getInteractionTrigger ()Lpapa/InteractionTrigger;
-	public fun getRunningFrameCount ()I
 	public fun getSentEvents ()Ljava/util/List;
 }
 

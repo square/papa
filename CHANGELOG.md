@@ -14,6 +14,7 @@ _Unreleased_
 * New `FrameRendered.frameCount`: how many frames drew between the interaction start and the frame that showed its result. 1 means the interaction rendered in a single frame. This doesn't schedule any frame.
 * The deprecated `InteractionResultListener` reports `InteractionResult.Finished` with `endFrameRenderedUptime` set to `FrameTimes.Drawn.renderThreadDoneUptime`, or to `FrameTimes.FrameMetricsMissing.mainThreadDoneUptime` when the FrameMetrics are missing, and `InteractionResult.Canceled` when the frame wasn't drawn.
 * PAPA now adds a FrameMetrics listener (on a dedicated `papa-frame-metrics` thread) and an `OnDrawListener` to every window. Neither schedules frames.
+* **Breaking:** remove `InteractionResultData.runningFrameCount` from the deprecated `InteractionResultListener` API. It has always been 0 since 0.30.
 
 ## Version 0.36
 _2026-10-23_
