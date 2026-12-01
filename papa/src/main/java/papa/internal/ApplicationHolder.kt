@@ -28,6 +28,7 @@ internal object ApplicationHolder {
       InputTracker.install()
     }
     FrozenFrameOnTouchDetector.install()
+    RenderedFrames.install()
     if (resources.getBoolean(R.bool.papa_spy_main_thread_messages)) {
       MainThreadMessageSpy.startSpyingMainThreadDispatching()
     }

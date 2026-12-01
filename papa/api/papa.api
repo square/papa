@@ -214,6 +214,54 @@ public final class papa/Choreographers {
 public abstract interface class papa/FinishingInteraction : papa/TrackedInteraction {
 }
 
+public abstract interface class papa/FrameTimes {
+}
+
+public final class papa/FrameTimes$Drawn : papa/FrameTimes {
+	public synthetic fun <init> (JJJJJJZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2-UwyO8pc ()J
+	public final fun component3-UwyO8pc ()J
+	public final fun component4-UwyO8pc ()J
+	public final fun component5-UwyO8pc ()J
+	public final fun component6-UwyO8pc ()J
+	public final fun component7 ()Z
+	public final fun component8 ()I
+	public final fun component9 ()I
+	public final fun copy-lfMV6eI (JJJJJJZII)Lpapa/FrameTimes$Drawn;
+	public static synthetic fun copy-lfMV6eI$default (Lpapa/FrameTimes$Drawn;JJJJJJZIIILjava/lang/Object;)Lpapa/FrameTimes$Drawn;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFrameCompletedUptime-UwyO8pc ()J
+	public final fun getIntendedVsyncUptime-UwyO8pc ()J
+	public final fun getMainThreadDoneUptime-UwyO8pc ()J
+	public final fun getMissingWindowCount ()I
+	public final fun getPredictedPresentUptime-UwyO8pc ()J
+	public final fun getRefreshPeriod-UwyO8pc ()J
+	public final fun getRenderThreadDoneUptime-UwyO8pc ()J
+	public final fun getWindowCount ()I
+	public fun hashCode ()I
+	public final fun isPresentPredictionChainBroken ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class papa/FrameTimes$FrameMetricsMissing : papa/FrameTimes {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lpapa/FrameTimes$FrameMetricsMissing;
+	public static synthetic fun copy-LRDsOJo$default (Lpapa/FrameTimes$FrameMetricsMissing;JILjava/lang/Object;)Lpapa/FrameTimes$FrameMetricsMissing;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMainThreadDoneUptime-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class papa/FrameTimes$NotDrawn : papa/FrameTimes {
+	public static final field INSTANCE Lpapa/FrameTimes$NotDrawn;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class papa/InputEventTrigger {
 	public static final field Companion Lpapa/InputEventTrigger$Companion;
 	public synthetic fun <init> (Landroid/view/InputEvent;JLpapa/InputEventTrigger$NextFrame;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -405,15 +453,17 @@ public final class papa/InteractionUpdated$Finished : papa/InteractionUpdated$Wi
 }
 
 public final class papa/InteractionUpdated$FrameRendered : papa/InteractionUpdated$WithEvent {
-	public synthetic fun <init> (Lpapa/SentEvent;Lpapa/InteractionInFlight;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;I)V
 	public final fun component1 ()Lpapa/SentEvent;
 	public final fun component2 ()Lpapa/InteractionInFlight;
-	public final fun component3-UwyO8pc ()J
-	public final fun copy-SxA4cEA (Lpapa/SentEvent;Lpapa/InteractionInFlight;J)Lpapa/InteractionUpdated$FrameRendered;
-	public static synthetic fun copy-SxA4cEA$default (Lpapa/InteractionUpdated$FrameRendered;Lpapa/SentEvent;Lpapa/InteractionInFlight;JILjava/lang/Object;)Lpapa/InteractionUpdated$FrameRendered;
+	public final fun component3 ()Lpapa/FrameTimes;
+	public final fun component4 ()I
+	public final fun copy (Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;I)Lpapa/InteractionUpdated$FrameRendered;
+	public static synthetic fun copy$default (Lpapa/InteractionUpdated$FrameRendered;Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;IILjava/lang/Object;)Lpapa/InteractionUpdated$FrameRendered;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEvent ()Lpapa/SentEvent;
-	public final fun getFrameRenderedUptime-UwyO8pc ()J
+	public final fun getFrameCount ()I
+	public final fun getFrameTimes ()Lpapa/FrameTimes;
 	public fun getInteraction ()Lpapa/InteractionInFlight;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

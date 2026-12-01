@@ -47,17 +47,35 @@ fun <EventType : Any> InteractionResultListener<EventType>.asInteractionUpdateLi
       }
 
       is FrameRendered -> {
-        onInteractionResult(
-          Finished(
-            data = InteractionResultDataPayload(
-              interactionTrigger = update.interaction.interactionTrigger,
-              // This has been removed.
-              runningFrameCount = 0,
-              sentEvents = update.interaction.sentEvents
-            ),
-            endFrameRenderedUptime = update.frameRenderedUptime
-          )
+        val data = InteractionResultDataPayload(
+          interactionTrigger = update.interaction.interactionTrigger,
+          // This has been removed.
+          runningFrameCount = 0,
+          sentEvents = update.interaction.sentEvents
         )
+        when (val frameTimes = update.frameTimes) {
+          is FrameTimes.Drawn -> onInteractionResult(
+            Finished(
+              data = data,
+              endFrameRenderedUptime = frameTimes.renderThreadDoneUptime
+            )
+          )
+          // The frame was drawn, only its FrameMetrics are missing: fall back to the main thread
+          // time, which is what this API reported before FrameMetrics.
+          is FrameTimes.FrameMetricsMissing -> onInteractionResult(
+            Finished(
+              data = data,
+              endFrameRenderedUptime = frameTimes.mainThreadDoneUptime
+            )
+          )
+          FrameTimes.NotDrawn -> onInteractionResult(
+            InteractionResult.Canceled(
+              data = data,
+              cancelReason = "Not drawn",
+              cancelUptime = update.event.uptime
+            )
+          )
+        }
       }
       else -> {}
     }
