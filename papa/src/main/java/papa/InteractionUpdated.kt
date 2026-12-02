@@ -44,7 +44,9 @@ sealed interface InteractionUpdated<EventType : Any> {
   /**
    * The frame that should show the interaction's result is done: delivered once the FrameMetrics
    * of the windows that drew it arrive, usually within 1 to 3 frames, or right after that frame
-   * when no window drew. [frameTimes] tells whether and when it was rendered.
+   * when no window drew. When a window added since the interaction started hadn't drawn yet, that
+   * frame is the one in which it drew its first frame, up to 2 frames later (see
+   * [FrameTimes.NotDrawn]). [frameTimes] tells whether and when it was rendered.
    */
   data class FrameRendered<EventType : Any>(
     override val event: SentEvent<EventType>,

@@ -93,10 +93,15 @@ sealed interface FrameTimes {
    * no rendering time to report. For example, nothing changed on screen, the change only removed
    * a window, or the app was in the background. This is worth reporting as an error: the
    * interaction was marked as done, but nothing was displayed.
+   *
+   * When a window added since the interaction started hadn't drawn yet, PAPA waits for its first
+   * frame before concluding NotDrawn. Up to API 28 a new window only draws in its second
+   * traversal, and a window added during a traversal has its first traversal in the next frame.
    */
   data class NotDrawn(
     /**
-     * When the main thread was done with the frame after the interaction finished. Same clock as
+     * When the main thread was done with the frame after the interaction finished, or with the
+     * last frame PAPA waited for a new window to draw in. Same clock as
      * [Drawn.mainThreadDoneUptime], but no window drew in that frame.
      */
     val mainThreadDoneUptime: Duration

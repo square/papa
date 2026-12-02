@@ -117,6 +117,8 @@ private class InteractionEngine<ParentEventType : Any>(
 
     private val startFrameMark = RenderedFrames.frameMark()
 
+    private val startUptimeNanos = System.nanoTime()
+
     /**
      * Note: this must implement [Runnable]. A lambda would compile fine but then be wrapped into
      * a runnable on each usage site, which means [android.os.Handler.removeCallbacks] would be
@@ -184,6 +186,7 @@ private class InteractionEngine<ParentEventType : Any>(
           val interaction = this@RealRunningInteraction
           finishingInteractions -= interaction
           RenderedFrames.onFrameRendered(
+            startUptimeNanos = startUptimeNanos,
             finishUptimeNanos = finishUptimeNanos,
             mainThreadDoneUptime = frameRenderedUptime,
             startMark = startFrameMark
