@@ -90,9 +90,15 @@ sealed interface FrameTimes {
 
   /**
    * No hardware accelerated window drew in the frame after the interaction finished, so there's
-   * no time to report. For example, nothing changed on screen, the change only removed a window,
-   * or the app was in the background. This is worth reporting as an error: the interaction was
-   * marked as done, but nothing was displayed.
+   * no rendering time to report. For example, nothing changed on screen, the change only removed
+   * a window, or the app was in the background. This is worth reporting as an error: the
+   * interaction was marked as done, but nothing was displayed.
    */
-  data object NotDrawn : FrameTimes
+  data class NotDrawn(
+    /**
+     * When the main thread was done with the frame after the interaction finished. Same clock as
+     * [Drawn.mainThreadDoneUptime], but no window drew in that frame.
+     */
+    val mainThreadDoneUptime: Duration
+  ) : FrameTimes
 }

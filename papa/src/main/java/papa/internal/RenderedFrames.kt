@@ -96,7 +96,7 @@ internal object RenderedFrames {
       window.lastDrawUptimeNanos.takeIf { it > finishUptimeNanos }?.let { window.history to it }
     }
     if (windowDraws.isEmpty()) {
-      onFrameTimes(FrameTimes.NotDrawn, frameCount)
+      onFrameTimes(FrameTimes.NotDrawn(mainThreadDoneUptime), frameCount)
       return
     }
     val mainThreadDoneNanos = mainThreadDoneUptime.inWholeNanoseconds

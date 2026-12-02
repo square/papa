@@ -1,6 +1,12 @@
 Change Log
 ==========
 
+## Version 0.38
+_Unreleased_
+
+* **Breaking:** `FrameTimes.NotDrawn` is now a class with `mainThreadDoneUptime`: when the main thread was done with the frame after the interaction finished, in which no window drew.
+* The deprecated `InteractionResultListener` no longer reports `NotDrawn` as `InteractionResult.Canceled`: it reports `InteractionResult.Finished` with `endFrameRenderedUptime` set to `FrameTimes.NotDrawn.mainThreadDoneUptime`, as before 0.37.
+
 ## Version 0.37
 _2026-12-01_
 

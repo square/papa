@@ -256,8 +256,12 @@ public final class papa/FrameTimes$FrameMetricsMissing : papa/FrameTimes {
 }
 
 public final class papa/FrameTimes$NotDrawn : papa/FrameTimes {
-	public static final field INSTANCE Lpapa/FrameTimes$NotDrawn;
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lpapa/FrameTimes$NotDrawn;
+	public static synthetic fun copy-LRDsOJo$default (Lpapa/FrameTimes$NotDrawn;JILjava/lang/Object;)Lpapa/FrameTimes$NotDrawn;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMainThreadDoneUptime-UwyO8pc ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

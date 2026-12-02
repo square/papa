@@ -54,7 +54,8 @@ sealed interface InteractionUpdated<EventType : Any> {
      * How many frames were drawn from the start of the interaction up to and including the frame
      * that shows its result. 1 means the result showed in the first frame drawn after the
      * interaction started, more means intermediate states were displayed. Only frames in which
-     * a window drew count. 0 when no window drew ([FrameTimes.NotDrawn]).
+     * a window drew count. With [FrameTimes.NotDrawn], only frames drawn before the interaction
+     * finished count.
      */
     val frameCount: Int
   ) : WithEvent<EventType>
