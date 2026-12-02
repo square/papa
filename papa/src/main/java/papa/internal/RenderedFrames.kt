@@ -5,16 +5,20 @@ import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.view.Choreographer
 import android.view.Display
 import android.view.FrameMetrics
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
+import android.view.WindowManager
 import curtains.Curtains
-import curtains.OnRootViewAddedListener
+import curtains.OnRootViewsChangedListener
 import curtains.phoneWindow
+import papa.Choreographers
 import papa.FrameTimes
 import papa.Handlers
+import papa.OnFrameRenderedListener
 import java.util.WeakHashMap
 import kotlin.math.min
 import kotlin.time.Duration
@@ -28,6 +32,10 @@ import kotlin.time.Duration
  * window and predicts when they were presented. That listener has to see every frame of a window
  * because the present prediction of a frame depends on the previous one. Neither listener
  * schedules any frame: a window that doesn't draw costs nothing.
+ *
+ * The one exception: when an interaction finishes and a window added since it started hasn't
+ * drawn yet, the interaction's result is that window's first frame, so PAPA waits for it (see
+ * [onFrameRendered]).
  */
 internal object RenderedFrames {
 
@@ -52,8 +60,12 @@ internal object RenderedFrames {
   @Volatile
   private var displayManager: DisplayManager? = null
 
-  private val rootViewAddedListener = OnRootViewAddedListener { rootView ->
-    track(rootView)
+  private val rootViewsChangedListener = OnRootViewsChangedListener { rootView, added ->
+    if (added) {
+      track(rootView, attachedUptimeNanos = System.nanoTime())
+    } else {
+      rootView.phoneWindow?.let { windows[it] }?.isAttached = false
+    }
   }
 
   /**
@@ -65,9 +77,10 @@ internal object RenderedFrames {
       return
     }
     installed = true
-    Curtains.onRootViewsChangedListeners += rootViewAddedListener
+    Curtains.onRootViewsChangedListeners += rootViewsChangedListener
     for (rootView in Curtains.rootViews) {
-      track(rootView)
+      // Already attached, possibly drawn: never waited for.
+      track(rootView, attachedUptimeNanos = Long.MIN_VALUE)
     }
   }
 
@@ -79,24 +92,75 @@ internal object RenderedFrames {
 
   /**
    * Called on the main thread right after the frame that should show an interaction's result,
-   * with [finishUptimeNanos] the time when the interaction finished. [onFrameTimes] is called on
-   * the main thread with that frame's times and the number of frames drawn since [startMark]
-   * (including that frame), right away if there's nothing to wait for and otherwise once the
-   * FrameMetrics of that frame arrived.
+   * with [startUptimeNanos] and [finishUptimeNanos] the times when the interaction started and
+   * finished. [onFrameTimes] is called on the main thread with the times of the frame that showed
+   * the result and the number of frames drawn since [startMark] (including that frame), right
+   * away if there's nothing to wait for and otherwise once the FrameMetrics of that frame arrived.
+   *
+   * If a window added since the interaction started hasn't drawn yet, its first frame is part of
+   * the result, so this first waits for the end of the frame it draws in. That frame comes at most
+   * [maxFramesToFirstDraw] frames later: a window added during a traversal has its first
+   * traversal in the next frame, and up to API 28 a new window skips drawing in its first
+   * traversal (ViewRootImpl only draws when the surface isn't new). A window that doesn't draw by
+   * then, e.g. because a pre draw listener cancels its draw, isn't waited for any longer.
    */
   fun onFrameRendered(
+    startUptimeNanos: Long,
     finishUptimeNanos: Long,
     mainThreadDoneUptime: Duration,
     startMark: DrawnFrameCounter.Mark,
     onFrameTimes: (frameTimes: FrameTimes, frameCount: Int) -> Unit
   ) {
     Handlers.checkOnMainThread()
+    awaitFirstDrawOfNewWindows(
+      startUptimeNanos = startUptimeNanos,
+      mainThreadDoneUptime = mainThreadDoneUptime,
+      framesLeft = maxFramesToFirstDraw
+    ) { lastMainThreadDoneUptime ->
+      reportFrameTimes(finishUptimeNanos, lastMainThreadDoneUptime, startMark, onFrameTimes)
+    }
+  }
+
+  private val maxFramesToFirstDraw = if (Build.VERSION.SDK_INT <= 28) 2 else 1
+
+  private fun awaitFirstDrawOfNewWindows(
+    startUptimeNanos: Long,
+    mainThreadDoneUptime: Duration,
+    framesLeft: Int,
+    onDone: (mainThreadDoneUptime: Duration) -> Unit
+  ) {
+    val firstDrawPending = windows.any { (window, trackedWindow) ->
+      trackedWindow.isFirstDrawPending(window, startUptimeNanos)
+    }
+    if (!firstDrawPending || framesLeft == 0) {
+      onDone(mainThreadDoneUptime)
+      return
+    }
+    // This runs at the end of a frame, possibly still within its main thread message, so this
+    // explicitly waits for the next frame rather than for the end of the current one.
+    Choreographer.getInstance().postFrameCallback {
+      // When compiling with Java11 we get AbstractMethodError at runtime when this is a lambda.
+      @Suppress("ObjectLiteralToLambda")
+      Choreographers.postOnCurrentFrameRendered(object : OnFrameRenderedListener {
+        override fun onFrameRendered(frameRenderedUptime: Duration) {
+          awaitFirstDrawOfNewWindows(startUptimeNanos, frameRenderedUptime, framesLeft - 1, onDone)
+        }
+      })
+    }
+  }
+
+  private fun reportFrameTimes(
+    finishUptimeNanos: Long,
+    mainThreadDoneUptime: Duration,
+    startMark: DrawnFrameCounter.Mark,
+    onFrameTimes: (frameTimes: FrameTimes, frameCount: Int) -> Unit
+  ) {
     val frameCount = frameCounter.framesDrawnSince(startMark)
     val windowDraws = windows.values.mapNotNull { window ->
       window.lastDrawUptimeNanos.takeIf { it > finishUptimeNanos }?.let { window.history to it }
     }
     if (windowDraws.isEmpty()) {
-      onFrameTimes(FrameTimes.NotDrawn, frameCount)
+      onFrameTimes(FrameTimes.NotDrawn(mainThreadDoneUptime), frameCount)
       return
     }
     val mainThreadDoneNanos = mainThreadDoneUptime.inWholeNanoseconds
@@ -123,7 +187,7 @@ internal object RenderedFrames {
     }
   }
 
-  private fun track(rootView: View) {
+  private fun track(rootView: View, attachedUptimeNanos: Long) {
     // Windows with their own UI thread aren't supported.
     if (!Handlers.isOnMainThread) {
       return
@@ -140,6 +204,8 @@ internal object RenderedFrames {
         )
       }
     }
+    trackedWindow.isAttached = true
+    trackedWindow.attachedUptimeNanos = attachedUptimeNanos
     // A root view gets a new ViewTreeObserver every time it's attached, so this listener is added
     // every time the root view is added.
     rootView.viewTreeObserver.addOnDrawListener {
@@ -190,6 +256,36 @@ internal object RenderedFrames {
   private class TrackedWindow {
     /** Main thread only. */
     var lastDrawUptimeNanos = Long.MIN_VALUE
+
+    /** Main thread only. */
+    var isAttached = false
+
+    /**
+     * When the window's root view was last added, Long.MIN_VALUE if it already was when PAPA
+     * started tracking windows. Main thread only.
+     */
+    var attachedUptimeNanos = Long.MIN_VALUE
+
+    /**
+     * Whether this window was added after [startUptimeNanos] and is about to draw its first
+     * frame: it's attached, visible and hardware accelerated, but hasn't drawn since it was added.
+     */
+    fun isFirstDrawPending(window: Window, startUptimeNanos: Long): Boolean {
+      if (!isAttached ||
+        attachedUptimeNanos <= startUptimeNanos ||
+        lastDrawUptimeNanos > attachedUptimeNanos
+      ) {
+        return false
+      }
+      val rootView = window.peekDecorView() ?: return false
+      // View.isHardwareAccelerated is false until the window's first traversal attaches it. The
+      // root view has the layout params the window was added with, which aren't always
+      // Window.attributes (Dialog.show added a copy up to API 27).
+      val layoutParams = rootView.layoutParams as? WindowManager.LayoutParams ?: return false
+      val hardwareAccelerated =
+        layoutParams.flags and WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED != 0
+      return rootView.visibility == View.VISIBLE && hardwareAccelerated
+    }
 
     /** Frame metrics thread only. */
     val history = WindowFrameHistory()

@@ -62,11 +62,12 @@ fun <EventType : Any> InteractionResultListener<EventType>.asInteractionUpdateLi
               endFrameRenderedUptime = frameTimes.mainThreadDoneUptime
             )
           )
-          FrameTimes.NotDrawn -> onInteractionResult(
-            InteractionResult.Canceled(
+          // Nothing drew, but the interaction finished: report the main thread time, like this
+          // API did before FrameMetrics.
+          is FrameTimes.NotDrawn -> onInteractionResult(
+            Finished(
               data = data,
-              cancelReason = "Not drawn",
-              cancelUptime = update.event.uptime
+              endFrameRenderedUptime = frameTimes.mainThreadDoneUptime
             )
           )
         }

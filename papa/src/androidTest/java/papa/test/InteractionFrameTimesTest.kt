@@ -1,0 +1,156 @@
+package papa.test
+
+import android.app.Dialog
+import android.view.View
+import android.view.ViewTreeObserver
+import android.widget.TextView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import org.junit.Test
+import papa.FrameTimes
+import papa.InteractionRuleClient
+import papa.InteractionUpdated
+import papa.InteractionUpdated.FrameRendered
+import papa.RemovableInteraction
+import papa.test.utilities.TestActivity
+import papa.test.utilities.dismissCheckForUpdates
+import papa.test.utilities.runOnMainSync
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
+
+class InteractionFrameTimesTest {
+
+  @Test fun nothing_drawn_reports_NotDrawn_with_main_thread_time() {
+    withInteractionClient { _, client, frameRendered ->
+      val finishUptime = AtomicLong()
+      runOnMainSync {
+        // Nothing changes on screen.
+        client.sendEvent(START)
+        client.sendEvent(FINISH)
+        finishUptime.set(System.nanoTime())
+      }
+
+      val frameTimes = frameRendered().frameTimes
+      assertThat(frameTimes).isInstanceOf(FrameTimes.NotDrawn::class.java)
+      assertThat((frameTimes as FrameTimes.NotDrawn).mainThreadDoneUptime)
+        .isGreaterThan(finishUptime.get().nanoseconds)
+    }
+  }
+
+  // Up to API 28, a new window skips drawing in its first traversal.
+  @Test fun dialog_shown_when_finishing_reports_its_first_frame() {
+    withInteractionClient { activity, client, frameRendered ->
+      val dialogFirstDrawUptime = AtomicLong()
+      runOnMainSync {
+        client.sendEvent(START)
+        showDialog(activity, dialogFirstDrawUptime)
+        client.sendEvent(FINISH)
+      }
+
+      assertReportedFrameAfterDialogFirstDraw(frameRendered(), dialogFirstDrawUptime)
+    }
+  }
+
+  // A window added during a traversal has its first traversal in the next frame.
+  @Test fun dialog_shown_during_traversal_after_finishing_reports_its_first_frame() {
+    withInteractionClient { activity, client, frameRendered ->
+      val dialogFirstDrawUptime = AtomicLong()
+      runOnMainSync {
+        client.sendEvent(START)
+        client.sendEvent(FINISH)
+        val content = activity.findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnGlobalLayoutListener(
+          object : ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+              content.viewTreeObserver.removeOnGlobalLayoutListener(this)
+              showDialog(activity, dialogFirstDrawUptime)
+            }
+          }
+        )
+        // The activity window draws in the next frame, the dialog in a later one.
+        content.requestLayout()
+        content.invalidate()
+      }
+
+      assertReportedFrameAfterDialogFirstDraw(frameRendered(), dialogFirstDrawUptime)
+    }
+  }
+
+  private fun showDialog(
+    activity: TestActivity,
+    firstDrawUptime: AtomicLong
+  ) {
+    val dialog = Dialog(activity)
+    dialog.setContentView(TextView(activity).apply { text = "Dialog" })
+    dialog.show()
+    dialog.window!!.decorView.viewTreeObserver.addOnDrawListener {
+      firstDrawUptime.compareAndSet(0, System.nanoTime())
+    }
+  }
+
+  private fun assertReportedFrameAfterDialogFirstDraw(
+    frameRendered: FrameRendered<String>,
+    dialogFirstDrawUptime: AtomicLong
+  ) {
+    val mainThreadDoneUptime: Duration = when (val frameTimes = frameRendered.frameTimes) {
+      is FrameTimes.Drawn -> frameTimes.mainThreadDoneUptime
+      is FrameTimes.FrameMetricsMissing -> frameTimes.mainThreadDoneUptime
+      is FrameTimes.NotDrawn -> error("Expected the dialog to draw, got $frameTimes")
+    }
+    assertWithMessage("Dialog first draw").that(dialogFirstDrawUptime.get()).isNotEqualTo(0)
+    assertThat(mainThreadDoneUptime).isGreaterThan(dialogFirstDrawUptime.get().nanoseconds)
+  }
+
+  private fun withInteractionClient(
+    block: (
+      activity: TestActivity,
+      client: InteractionRuleClient<String>,
+      frameRendered: () -> FrameRendered<String>
+    ) -> Unit
+  ) {
+    val updates = LinkedBlockingQueue<InteractionUpdated<String>>()
+    val client = InteractionRuleClient<String> { updates += it }
+    ActivityScenario.launch(TestActivity::class.java).use { scenario ->
+      dismissCheckForUpdates()
+      InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+      lateinit var activity: TestActivity
+      scenario.onActivity { activity = it }
+      lateinit var rule: RemovableInteraction
+      runOnMainSync {
+        rule = client.addInteractionRule {
+          onEvent<String> {
+            when (event) {
+              START -> startInteraction()
+              FINISH -> runningInteractions().single().finish()
+            }
+          }
+        }
+      }
+      // Let the windows added by the activity launch draw before the interaction starts.
+      InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+      fun awaitFrameRendered(): FrameRendered<String> {
+        while (true) {
+          val update = updates.poll(10, SECONDS) ?: error("No FrameRendered within 10 seconds")
+          if (update is FrameRendered) {
+            return update
+          }
+        }
+      }
+      try {
+        block(activity, client, ::awaitFrameRendered)
+      } finally {
+        runOnMainSync { rule.remove() }
+      }
+    }
+  }
+
+  private companion object {
+    const val START = "start"
+    const val FINISH = "finish"
+  }
+}

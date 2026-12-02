@@ -1,6 +1,13 @@
 Change Log
 ==========
 
+## Version 0.38
+_Unreleased_
+
+* **Breaking:** `FrameTimes.NotDrawn` is now a class with `mainThreadDoneUptime`: when the main thread was done with the frame after the interaction finished, in which no window drew.
+* When an interaction finishes and a window added since it started hasn't drawn yet, e.g. a dialog shown by the interaction, `FrameRendered` now waits for that window's first frame instead of reporting the frame before it. That's up to 2 frames: a window added during a traversal has its first traversal in the next frame, and up to API 28 a new window skips drawing in its first traversal. Before, this reported `NotDrawn`, or `Drawn` with another window's earlier frame.
+* The deprecated `InteractionResultListener` no longer reports `NotDrawn` as `InteractionResult.Canceled`: it reports `InteractionResult.Finished` with `endFrameRenderedUptime` set to `FrameTimes.NotDrawn.mainThreadDoneUptime`, as before 0.37.
+
 ## Version 0.37
 _2026-12-01_
 
