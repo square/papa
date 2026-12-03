@@ -22,7 +22,6 @@ import papa.MainThreadTriggerStack
 import papa.SafeTrace
 import papa.internal.FrozenFrameOnTouchDetector.findPressedView
 import papa.safeTrace
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
 internal object InputTracker {
@@ -47,7 +46,7 @@ internal object InputTracker {
           val actionUpTrigger = if (isActionUp) {
             val cookie = deliveryUptimeNanos.rem(Int.MAX_VALUE).toInt()
             SafeTrace.beginAsyncSection(TAP_INTERACTION_SECTION, cookie)
-            val eventUptime = motionEvent.eventTime.milliseconds
+            val eventUptime = motionEvent.eventUptime
             // Event bugfix: if event time is after delivery time, use delivery time as trigger time.
             val triggerUptime = if (eventUptime > deliveryUptime) deliveryUptime else eventUptime
 
@@ -130,7 +129,7 @@ internal object InputTracker {
           val cookie = deliveryUptimeNanos.rem(Int.MAX_VALUE).toInt()
           SafeTrace.beginAsyncSection(traceSectionName, cookie)
           val deliveryUptime = deliveryUptimeNanos.nanoseconds
-          val eventUptime = keyEvent.eventTime.milliseconds
+          val eventUptime = keyEvent.eventUptime
 
           // Event bugfix: if event time is after delivery time, use delivery time as trigger time.
           val triggerUptime = if (eventUptime > deliveryUptime) deliveryUptime else eventUptime
