@@ -196,9 +196,16 @@ private class InteractionEngine<ParentEventType : Any>(
             intermediateFrames = intermediateFrames,
             finishUptimeNanos = finishUptimeNanos,
             mainThreadDoneUptime = frameRenderedUptime
-          ) { frameTimes, frameCount, intermediateFrames ->
+          ) { frameTimes, frameCount, intermediateFrames, mainThread ->
             updateListener.onInteractionUpdate(
-              FrameRendered(sentEvent, interaction, frameTimes, frameCount, intermediateFrames)
+              FrameRendered(
+                event = sentEvent,
+                interaction = interaction,
+                frameTimes = frameTimes,
+                frameCount = frameCount,
+                intermediateFrames = intermediateFrames,
+                mainThread = mainThread
+              )
             )
           }
         }

@@ -65,6 +65,11 @@ sealed interface InteractionUpdated<EventType : Any> {
      * The frames drawn while the interaction was in flight, from where [frameCount] starts to the
      * frame that showed its result, excluded.
      */
-    val intermediateFrames: IntermediateFrames
+    val intermediateFrames: IntermediateFrames,
+    /**
+     * What the main thread did from where [frameCount] starts to when it was done with the frame
+     * that showed the result.
+     */
+    val mainThread: MainThreadActivity
   ) : WithEvent<EventType>
 }

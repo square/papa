@@ -19,6 +19,7 @@ import papa.Choreographers
 import papa.FrameTimes
 import papa.Handlers
 import papa.IntermediateFrames
+import papa.MainThreadActivity
 import papa.OnFrameRenderedListener
 import java.util.WeakHashMap
 import kotlin.math.min
@@ -127,8 +128,9 @@ internal object RenderedFrames {
    * Called on the main thread right after the frame that should show an interaction's result,
    * with [startMark] where its measurements start and [finishUptimeNanos] when it finished.
    * [onFrameTimes] is called on the main thread with the times of the frame that showed the
-   * result, the number of frames drawn since [startMark] (including that frame) and the frames
-   * collected by [intermediateFrames] before it, once the FrameMetrics of that frame arrived (or
+   * result, the number of frames drawn since [startMark] (including that frame), the frames
+   * collected by [intermediateFrames] before it and what the main thread did since [startMark]
+   * up to the end of that frame, once the FrameMetrics of that frame arrived (or
    * right after a hop to the frame metrics thread, if no window drew).
    *
    * If a window added since [startMark] hasn't drawn yet, its first frame is part of
@@ -146,7 +148,8 @@ internal object RenderedFrames {
     onFrameTimes: (
       frameTimes: FrameTimes,
       frameCount: Int,
-      intermediateFrames: IntermediateFrames
+      intermediateFrames: IntermediateFrames,
+      mainThread: MainThreadActivity
     ) -> Unit
   ) {
     Handlers.checkOnMainThread()
@@ -158,7 +161,7 @@ internal object RenderedFrames {
       reportFrameTimes(
         finishUptimeNanos,
         lastMainThreadDoneUptime,
-        startMark.frameMark,
+        startMark,
         intermediateFrames,
         onFrameTimes
       )
@@ -196,15 +199,17 @@ internal object RenderedFrames {
   private fun reportFrameTimes(
     finishUptimeNanos: Long,
     mainThreadDoneUptime: Duration,
-    startMark: DrawnFrameCounter.Mark,
+    startMark: InteractionStartMark,
     span: IntermediateFrameSpan,
     onFrameTimes: (
       frameTimes: FrameTimes,
       frameCount: Int,
-      intermediateFrames: IntermediateFrames
+      intermediateFrames: IntermediateFrames,
+      mainThread: MainThreadActivity
     ) -> Unit
   ) {
-    val frameCount = frameCounter.framesDrawnSince(startMark)
+    val frameCount = frameCounter.framesDrawnSince(startMark.frameMark)
+    val mainThread = startMark.mainThreadActivitySince()
     val windowDraws = windows.values.mapNotNull { window ->
       window.lastDrawUptimeNanos.takeIf { it > finishUptimeNanos }?.let { window.history to it }
     }
@@ -213,7 +218,7 @@ internal object RenderedFrames {
       openSpans -= span
       val intermediateFrames = span.toIntermediateFrames()
       Handlers.mainThreadHandler.post {
-        onFrameTimes(frameTimes, frameCount, intermediateFrames)
+        onFrameTimes(frameTimes, frameCount, intermediateFrames, mainThread)
       }
     }
     if (windowDraws.isEmpty()) {

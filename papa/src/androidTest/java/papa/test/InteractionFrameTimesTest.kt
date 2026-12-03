@@ -1,6 +1,9 @@
 package papa.test
 
 import android.app.Dialog
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.View
@@ -17,6 +20,7 @@ import papa.InteractionRuleClient
 import papa.InteractionTriggerWithPayload
 import papa.InteractionUpdated
 import papa.InteractionUpdated.FrameRendered
+import papa.MainThreadActivity
 import papa.MainThreadTriggerStack
 import papa.RemovableInteraction
 import papa.test.utilities.TestActivity
@@ -27,6 +31,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
 class InteractionFrameTimesTest {
@@ -118,6 +123,41 @@ class InteractionFrameTimesTest {
       assertThat(windowFrame.isDrawnByMainThread).isTrue()
       assertThat(windowFrame.renderThreadDoneUptime).isEqualTo(drawn.renderThreadDoneUptime)
     }
+  }
+
+  @Test fun main_thread_activity_times_the_messages_of_the_interaction() {
+    withInteractionClient { activity, client, frameRendered ->
+      val content = activity.findViewById<View>(android.R.id.content)
+      runOnMainSync {
+        client.sendEvent(START)
+        Handler(Looper.getMainLooper()).post(
+          SlowMessage {
+            // Busy but not on a CPU.
+            Thread.sleep(50)
+            content.invalidate()
+            client.sendEvent(FINISH)
+          }
+        )
+      }
+
+      val mainThread = frameRendered().mainThread
+      if (Build.VERSION.SDK_INT == 28) {
+        // MainThreadMessageSpy is always off on API 28.
+        assertThat(mainThread).isInstanceOf(MainThreadActivity.CpuOnly::class.java)
+        return@withInteractionClient
+      }
+      val withLooperSpy = mainThread as MainThreadActivity.WithLooperSpy
+      assertThat(withLooperSpy.longestMessage.description).contains(SlowMessage::class.java.name)
+      assertThat(withLooperSpy.longestMessage.duration).isAtLeast(50.milliseconds)
+      assertThat(withLooperSpy.busyDuration).isAtLeast(withLooperSpy.longestMessage.duration)
+      // The message that started the interaction, the slow one, and the frame.
+      assertThat(withLooperSpy.messageCount).isAtLeast(3)
+      assertThat(withLooperSpy.cpuDuration).isLessThan(withLooperSpy.busyDuration)
+    }
+  }
+
+  private class SlowMessage(private val block: () -> Unit) : Runnable {
+    override fun run() = block()
   }
 
   // Up to API 28, a new window skips drawing in its first traversal.
