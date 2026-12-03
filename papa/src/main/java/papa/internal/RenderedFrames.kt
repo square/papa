@@ -18,6 +18,7 @@ import curtains.phoneWindow
 import papa.Choreographers
 import papa.FrameTimes
 import papa.Handlers
+import papa.IntermediateFrames
 import papa.OnFrameRenderedListener
 import java.util.WeakHashMap
 import kotlin.math.min
@@ -56,6 +57,15 @@ internal object RenderedFrames {
   /** Frame metrics thread only. */
   private val displayTimings = mutableMapOf<Int, DisplayTiming>()
 
+  /**
+   * The latest frames of all windows, for the interactions starting after their trigger to find
+   * the frames drawn since. Frame metrics thread only.
+   */
+  private val recentFrames = ArrayDeque<RenderedFrame>()
+
+  /** The interactions collecting their intermediate frames. Frame metrics thread only. */
+  private val openSpans = mutableListOf<IntermediateFrameSpan>()
+
   /** Set on the main thread before the first FrameMetrics listener is registered. */
   @Volatile
   private var displayManager: DisplayManager? = null
@@ -91,11 +101,35 @@ internal object RenderedFrames {
   fun frameMark(): DrawnFrameCounter.Mark = frameCounter.mark()
 
   /**
+   * Starts collecting the frames drawn since [startMark] for an interaction that just started,
+   * including the frames drawn between [startMark] and now. Pass the result to [onFrameRendered]
+   * once the interaction finished, or to [cancelIntermediateFrames] if it's canceled. Main thread
+   * only.
+   */
+  fun openIntermediateFrames(startMark: InteractionStartMark): IntermediateFrameSpan {
+    val span = IntermediateFrameSpan(startMark.uptimeNanos)
+    frameMetricsHandler.post {
+      for (frame in recentFrames) {
+        span.onFrame(frame)
+      }
+      openSpans += span
+    }
+    return span
+  }
+
+  fun cancelIntermediateFrames(span: IntermediateFrameSpan) {
+    frameMetricsHandler.post {
+      openSpans -= span
+    }
+  }
+
+  /**
    * Called on the main thread right after the frame that should show an interaction's result,
    * with [startMark] where its measurements start and [finishUptimeNanos] when it finished.
    * [onFrameTimes] is called on the main thread with the times of the frame that showed the
-   * result and the number of frames drawn since [startMark] (including that frame), right away
-   * if there's nothing to wait for and otherwise once the FrameMetrics of that frame arrived.
+   * result, the number of frames drawn since [startMark] (including that frame) and the frames
+   * collected by [intermediateFrames] before it, once the FrameMetrics of that frame arrived (or
+   * right after a hop to the frame metrics thread, if no window drew).
    *
    * If a window added since [startMark] hasn't drawn yet, its first frame is part of
    * the result, so this first waits for the end of the frame it draws in. That frame comes at most
@@ -106,9 +140,14 @@ internal object RenderedFrames {
    */
   fun onFrameRendered(
     startMark: InteractionStartMark,
+    intermediateFrames: IntermediateFrameSpan,
     finishUptimeNanos: Long,
     mainThreadDoneUptime: Duration,
-    onFrameTimes: (frameTimes: FrameTimes, frameCount: Int) -> Unit
+    onFrameTimes: (
+      frameTimes: FrameTimes,
+      frameCount: Int,
+      intermediateFrames: IntermediateFrames
+    ) -> Unit
   ) {
     Handlers.checkOnMainThread()
     awaitFirstDrawOfNewWindows(
@@ -120,6 +159,7 @@ internal object RenderedFrames {
         finishUptimeNanos,
         lastMainThreadDoneUptime,
         startMark.frameMark,
+        intermediateFrames,
         onFrameTimes
       )
     }
@@ -157,28 +197,55 @@ internal object RenderedFrames {
     finishUptimeNanos: Long,
     mainThreadDoneUptime: Duration,
     startMark: DrawnFrameCounter.Mark,
-    onFrameTimes: (frameTimes: FrameTimes, frameCount: Int) -> Unit
+    span: IntermediateFrameSpan,
+    onFrameTimes: (
+      frameTimes: FrameTimes,
+      frameCount: Int,
+      intermediateFrames: IntermediateFrames
+    ) -> Unit
   ) {
     val frameCount = frameCounter.framesDrawnSince(startMark)
     val windowDraws = windows.values.mapNotNull { window ->
       window.lastDrawUptimeNanos.takeIf { it > finishUptimeNanos }?.let { window.history to it }
     }
+    val mainThreadDoneNanos = mainThreadDoneUptime.inWholeNanoseconds
+    fun deliver(frameTimes: FrameTimes) {
+      openSpans -= span
+      val intermediateFrames = span.toIntermediateFrames()
+      Handlers.mainThreadHandler.post {
+        onFrameTimes(frameTimes, frameCount, intermediateFrames)
+      }
+    }
     if (windowDraws.isEmpty()) {
-      onFrameTimes(FrameTimes.NotDrawn(mainThreadDoneUptime), frameCount)
+      frameMetricsHandler.post {
+        span.end(mainThreadDoneNanos)
+        deliver(FrameTimes.NotDrawn(mainThreadDoneUptime))
+      }
       return
     }
-    val mainThreadDoneNanos = mainThreadDoneUptime.inWholeNanoseconds
+    // The frame that showed the result was drawn at or after the earliest of these draws.
+    val resultDrawNanos = windowDraws.minOf { it.second }
     frameMetricsHandler.post {
+      span.end(resultDrawNanos)
       lateinit var timeout: Runnable
       val request = FrameRequest(windowDraws, mainThreadDoneNanos) { frameTimes ->
         frameMetricsHandler.removeCallbacks(timeout)
-        Handlers.mainThreadHandler.post {
-          onFrameTimes(frameTimes, frameCount)
-        }
+        deliver(frameTimes)
       }
       timeout = Runnable { request.timeout() }
       frameMetricsHandler.postDelayed(timeout, FRAME_METRICS_TIMEOUT_MILLIS)
       request.start()
+    }
+  }
+
+  /** Frame metrics thread only. */
+  private fun onFrameReported(frame: RenderedFrame) {
+    recentFrames.addLast(frame)
+    if (recentFrames.size > RECENT_FRAMES_MAX) {
+      recentFrames.removeFirst()
+    }
+    for (span in openSpans) {
+      span.onFrame(frame)
     }
   }
 
@@ -389,32 +456,35 @@ internal object RenderedFrames {
         display = timing,
         chainBroken = chainBroken
       )
-      history.onFrame(
-        RenderedFrame(
-          windowTitle = window.attributes.title,
-          isFirstDraw = metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L,
-          intendedVsyncNanos = intendedVsyncNanos,
-          vsyncNanos = vsyncNanos,
-          startDelayNanos = startDelayNanos,
-          inputHandlingNanos = inputHandlingNanos,
-          animationNanos = animationNanos,
-          layoutMeasureNanos = layoutMeasureNanos,
-          drawStartNanos = drawStartNanos,
-          drawNanos = drawNanos,
-          syncNanos = syncNanos,
-          commandIssueNanos = commandIssueNanos,
-          swapBuffersNanos = swapBuffersNanos,
-          renderThreadDoneNanos = renderThreadDoneNanos,
-          gpuNanos = gpuNanos,
-          frameCompletedNanos = frameCompletedNanos,
-          deadlineNanos = deadlineNanos,
-          refreshPeriodNanos = timing.refreshPeriodNanos,
-          predictedPresentNanos = predictedPresentNanos,
-          reportsDroppedBefore = chainBroken
-        )
+      val frame = RenderedFrame(
+        windowTitle = window.attributes.title,
+        isFirstDraw = metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L,
+        intendedVsyncNanos = intendedVsyncNanos,
+        vsyncNanos = vsyncNanos,
+        startDelayNanos = startDelayNanos,
+        inputHandlingNanos = inputHandlingNanos,
+        animationNanos = animationNanos,
+        layoutMeasureNanos = layoutMeasureNanos,
+        drawStartNanos = drawStartNanos,
+        drawNanos = drawNanos,
+        syncNanos = syncNanos,
+        commandIssueNanos = commandIssueNanos,
+        swapBuffersNanos = swapBuffersNanos,
+        renderThreadDoneNanos = renderThreadDoneNanos,
+        gpuNanos = gpuNanos,
+        frameCompletedNanos = frameCompletedNanos,
+        deadlineNanos = deadlineNanos,
+        refreshPeriodNanos = timing.refreshPeriodNanos,
+        predictedPresentNanos = predictedPresentNanos,
+        droppedReportsBefore = dropCountSinceLastInvocation
       )
+      onFrameReported(frame)
+      history.onFrame(frame)
     }
   }
 
   private const val FRAME_METRICS_TIMEOUT_MILLIS = 5_000L
+
+  /** Enough frames of all windows to cover the time between a trigger and its interaction. */
+  private const val RECENT_FRAMES_MAX = 64
 }

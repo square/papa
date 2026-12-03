@@ -12,6 +12,7 @@ internal fun renderedFrame(
   frameCompletedNanos: Long = renderThreadDoneNanos,
   predictedPresentNanos: Long = renderThreadDoneNanos + 20,
   reportsDroppedBefore: Boolean = false,
+  droppedReportsBefore: Int = if (reportsDroppedBefore) 1 else 0,
   deadlineNanos: Long = 16,
   refreshPeriodNanos: Long = 16,
   isFirstDraw: Boolean = false,
@@ -36,5 +37,5 @@ internal fun renderedFrame(
   deadlineNanos = deadlineNanos,
   refreshPeriodNanos = refreshPeriodNanos,
   predictedPresentNanos = predictedPresentNanos,
-  reportsDroppedBefore = reportsDroppedBefore
+  droppedReportsBefore = droppedReportsBefore
 )

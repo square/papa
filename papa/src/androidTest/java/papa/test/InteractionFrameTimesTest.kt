@@ -1,6 +1,7 @@
 package papa.test
 
 import android.app.Dialog
+import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewTreeObserver
@@ -81,6 +82,41 @@ class InteractionFrameTimesTest {
       }
 
       assertThat(frameRendered().frameCount).isEqualTo(2)
+    }
+  }
+
+  @Test fun frames_drawn_before_the_result_are_intermediate_frames() {
+    withInteractionClient { activity, client, frameRendered ->
+      val content = activity.findViewById<View>(android.R.id.content)
+      runOnMainSync {
+        client.sendEvent(START)
+        content.invalidate()
+        var framesLeft = 3
+        // Frame callbacks run before the traversal, so each of these frames draws. The
+        // interaction finishes in the third one, which shows the result.
+        Choreographer.getInstance().postFrameCallback(object : Choreographer.FrameCallback {
+          override fun doFrame(frameTimeNanos: Long) {
+            framesLeft--
+            if (framesLeft > 0) {
+              content.invalidate()
+              Choreographer.getInstance().postFrameCallback(this)
+            } else {
+              content.invalidate()
+              client.sendEvent(FINISH)
+            }
+          }
+        })
+      }
+
+      val rendered = frameRendered()
+      assertThat(rendered.frameCount).isEqualTo(3)
+      assertThat(rendered.intermediateFrames.count).isEqualTo(2)
+      assertThat(rendered.intermediateFrames.longest).isNotNull()
+      val drawn = rendered.frameTimes as FrameTimes.Drawn
+      val windowFrame = drawn.windowFrames.single()
+      assertThat(windowFrame.windowTitle).contains(TestActivity::class.java.name)
+      assertThat(windowFrame.isDrawnByMainThread).isTrue()
+      assertThat(windowFrame.renderThreadDoneUptime).isEqualTo(drawn.renderThreadDoneUptime)
     }
   }
 

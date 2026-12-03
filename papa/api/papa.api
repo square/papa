@@ -453,18 +453,20 @@ public final class papa/InteractionUpdated$Finished : papa/InteractionUpdated$Wi
 }
 
 public final class papa/InteractionUpdated$FrameRendered : papa/InteractionUpdated$WithEvent {
-	public fun <init> (Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;I)V
+	public fun <init> (Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;ILpapa/IntermediateFrames;)V
 	public final fun component1 ()Lpapa/SentEvent;
 	public final fun component2 ()Lpapa/InteractionInFlight;
 	public final fun component3 ()Lpapa/FrameTimes;
 	public final fun component4 ()I
-	public final fun copy (Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;I)Lpapa/InteractionUpdated$FrameRendered;
-	public static synthetic fun copy$default (Lpapa/InteractionUpdated$FrameRendered;Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;IILjava/lang/Object;)Lpapa/InteractionUpdated$FrameRendered;
+	public final fun component5 ()Lpapa/IntermediateFrames;
+	public final fun copy (Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;ILpapa/IntermediateFrames;)Lpapa/InteractionUpdated$FrameRendered;
+	public static synthetic fun copy$default (Lpapa/InteractionUpdated$FrameRendered;Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;ILpapa/IntermediateFrames;ILjava/lang/Object;)Lpapa/InteractionUpdated$FrameRendered;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEvent ()Lpapa/SentEvent;
 	public final fun getFrameCount ()I
 	public final fun getFrameTimes ()Lpapa/FrameTimes;
 	public fun getInteraction ()Lpapa/InteractionInFlight;
+	public final fun getIntermediateFrames ()Lpapa/IntermediateFrames;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -484,6 +486,25 @@ public final class papa/InteractionUpdated$Started : papa/InteractionUpdated$Wit
 
 public abstract interface class papa/InteractionUpdated$WithEvent : papa/InteractionUpdated {
 	public abstract fun getEvent ()Lpapa/SentEvent;
+}
+
+public final class papa/IntermediateFrames {
+	public fun <init> (IIIILpapa/WindowFrame;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()Lpapa/WindowFrame;
+	public final fun copy (IIIILpapa/WindowFrame;)Lpapa/IntermediateFrames;
+	public static synthetic fun copy$default (Lpapa/IntermediateFrames;IIIILpapa/WindowFrame;ILjava/lang/Object;)Lpapa/IntermediateFrames;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()I
+	public final fun getJankyCount ()I
+	public final fun getLongest ()Lpapa/WindowFrame;
+	public final fun getMissedVsyncCount ()I
+	public final fun getMissingCount ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class papa/MainThreadTriggerStack {

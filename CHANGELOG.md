@@ -11,6 +11,8 @@ Change Log
 * `FrameTimes.Drawn.isPresentPredictionChainBroken` now comes from the window that `predictedPresentUptime` comes from. Before, it was true when the chain of any window was broken.
 * Fix the documentation of `FrameTimes.Drawn.intendedVsyncUptime`: it's the earliest intended vsync across windows, not the latest.
 * `FrameRendered.frameCount` now counts from when PAPA dispatched the input event that triggered the interaction, for interactions triggered by PAPA's input tracking (an `InputEventTrigger` payload), instead of from the interaction start. That includes frames drawn between the input event and the start, e.g. when the interaction starts in a click listener that Android posts after the tap.
+* New `FrameRendered.intermediateFrames`: the frames windows drew while the interaction was in flight, from where `frameCount` starts to the frame that showed the result. `IntermediateFrames` has how many were reported or dropped, how many missed their deadline and the total vsyncs they missed (first draws excluded, as the platform does), and the longest one as a `WindowFrame`. It's computed on the frame metrics thread from the FrameMetrics PAPA already receives. **Breaking** for code that creates `FrameRendered`, e.g. in tests: its constructor takes the new parameter.
+* When no window drew, `FrameRendered` is now delivered after a hop to the frame metrics thread instead of right away.
 
 ## Version 0.38
 _2026-12-02_

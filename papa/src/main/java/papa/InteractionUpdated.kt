@@ -44,7 +44,7 @@ sealed interface InteractionUpdated<EventType : Any> {
   /**
    * The frame that should show the interaction's result is done: delivered once the FrameMetrics
    * of the windows that drew it arrive, usually within 1 to 3 frames, or right after that frame
-   * when no window drew. When a window added since the interaction started hadn't drawn yet, that
+   * (after a hop to PAPA's frame metrics thread) when no window drew. When a window added since the interaction started hadn't drawn yet, that
    * frame is the one in which it drew its first frame, up to 2 frames later (see
    * [FrameTimes.NotDrawn]). [frameTimes] tells whether and when it was rendered.
    */
@@ -60,6 +60,11 @@ sealed interface InteractionUpdated<EventType : Any> {
      * that, more means intermediate states were displayed. Only frames in which a window drew
      * count. With [FrameTimes.NotDrawn], only frames drawn before the interaction finished count.
      */
-    val frameCount: Int
+    val frameCount: Int,
+    /**
+     * The frames drawn while the interaction was in flight, from where [frameCount] starts to the
+     * frame that showed its result, excluded.
+     */
+    val intermediateFrames: IntermediateFrames
   ) : WithEvent<EventType>
 }

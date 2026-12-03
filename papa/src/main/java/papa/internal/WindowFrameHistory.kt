@@ -35,9 +35,13 @@ internal class RenderedFrame(
   val deadlineNanos: Long,
   val refreshPeriodNanos: Long,
   val predictedPresentNanos: Long,
+  /** How many FrameMetrics reports of this window were dropped right before this frame. */
+  val droppedReportsBefore: Int
+) {
   /** Whether FrameMetrics reports were dropped right before this frame. */
   val reportsDroppedBefore: Boolean
-) {
+    get() = droppedReportsBefore > 0
+
   /**
    * Whether the main thread drew this frame. Otherwise RenderThread drew it on its own: to run a
    * RenderThread animation (e.g. a ripple), or to draw on the next vsync a frame from the main
@@ -46,6 +50,17 @@ internal class RenderedFrame(
    */
   val drawnByMainThread: Boolean
     get() = drawStartNanos > vsyncNanos
+
+  /**
+   * When the main thread drew this frame, or its vsync if RenderThread drew it on its own. Used
+   * to tell whether a frame came before or after a main thread time.
+   */
+  val spanKeyNanos: Long
+    get() = if (drawnByMainThread) drawStartNanos else vsyncNanos
+
+  /** From the intended vsync to frame completed (FrameMetrics.TOTAL_DURATION). */
+  val durationNanos: Long
+    get() = frameCompletedNanos - intendedVsyncNanos
 
   /** See [WindowFrame.missedVsyncCount]. */
   val missedVsyncCount: Int

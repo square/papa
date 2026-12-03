@@ -120,6 +120,8 @@ private class InteractionEngine<ParentEventType : Any>(
     private val startMark = interactionTrigger?.toInputEventTriggerOrNull()?.payload?.startMark
       ?: InteractionStartMark.now()
 
+    private val intermediateFrames = RenderedFrames.openIntermediateFrames(startMark)
+
     /**
      * Note: this must implement [Runnable]. A lambda would compile fine but then be wrapped into
      * a runnable on each usage site, which means [android.os.Handler.removeCallbacks] would be
@@ -130,6 +132,7 @@ private class InteractionEngine<ParentEventType : Any>(
         "PAPA-cancel:timeout"
       }
       stopRunning()
+      RenderedFrames.cancelIntermediateFrames(intermediateFrames)
       trace.endTrace()
       updateListener.onInteractionUpdate(CanceledOnTimeout(cancelTimeout, this))
     }
@@ -139,6 +142,7 @@ private class InteractionEngine<ParentEventType : Any>(
         "PAPA-cancel:ruleRemoved"
       }
       stopRunning()
+      RenderedFrames.cancelIntermediateFrames(intermediateFrames)
       trace.endTrace()
       updateListener.onInteractionUpdate(CanceledOnRuleRemoved(this))
     }
@@ -164,6 +168,7 @@ private class InteractionEngine<ParentEventType : Any>(
         "PAPA-cancel:${sentEvent.event}:$reason"
       }
       stopRunning()
+      RenderedFrames.cancelIntermediateFrames(intermediateFrames)
       trace.endTrace()
       updateListener.onInteractionUpdate(CanceledOnEvent(sentEvent, this, reason))
     }
@@ -188,11 +193,12 @@ private class InteractionEngine<ParentEventType : Any>(
           finishingInteractions -= interaction
           RenderedFrames.onFrameRendered(
             startMark = startMark,
+            intermediateFrames = intermediateFrames,
             finishUptimeNanos = finishUptimeNanos,
             mainThreadDoneUptime = frameRenderedUptime
-          ) { frameTimes, frameCount ->
+          ) { frameTimes, frameCount, intermediateFrames ->
             updateListener.onInteractionUpdate(
-              FrameRendered(sentEvent, interaction, frameTimes, frameCount)
+              FrameRendered(sentEvent, interaction, frameTimes, frameCount, intermediateFrames)
             )
           }
         }
