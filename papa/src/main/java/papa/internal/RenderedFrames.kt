@@ -313,14 +313,22 @@ internal object RenderedFrames {
     ) {
       val intendedVsyncNanos = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
       val vsyncNanos = metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP)
+      val startDelayNanos = metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION)
+      val inputHandlingNanos = metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION)
+      val animationNanos = metrics.getMetric(FrameMetrics.ANIMATION_DURATION)
+      val layoutMeasureNanos = metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION)
+      val drawNanos = metrics.getMetric(FrameMetrics.DRAW_DURATION)
+      val syncNanos = metrics.getMetric(FrameMetrics.SYNC_DURATION)
+      val commandIssueNanos = metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION)
+      val swapBuffersNanos = metrics.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION)
       // Each duration is the difference between two timestamps of the frame, so these sums are
       // the timestamps themselves. For frames that RenderThread drew on its own, hwui sets all
       // the main thread timestamps to the vsync time.
       val drawStartNanos = intendedVsyncNanos +
-        metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION) +
-        metrics.getMetric(FrameMetrics.INPUT_HANDLING_DURATION) +
-        metrics.getMetric(FrameMetrics.ANIMATION_DURATION) +
-        metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION)
+        startDelayNanos +
+        inputHandlingNanos +
+        animationNanos +
+        layoutMeasureNanos
       val frameCompletedNanos = intendedVsyncNanos + metrics.getMetric(FrameMetrics.TOTAL_DURATION)
 
       val previousFrame = history.lastFrame
@@ -341,16 +349,13 @@ internal object RenderedFrames {
         // assumes it did as soon as the main thread queued it, or for frames that RenderThread
         // drew on its own, at their vsync.
         val syncStartNanos = if (drawStartNanos > vsyncNanos) {
-          drawStartNanos + metrics.getMetric(FrameMetrics.DRAW_DURATION)
+          drawStartNanos + drawNanos
         } else {
           vsyncNanos
         }
         min(
           frameCompletedNanos,
-          syncStartNanos +
-            metrics.getMetric(FrameMetrics.SYNC_DURATION) +
-            metrics.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION) +
-            metrics.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION)
+          syncStartNanos + syncNanos + commandIssueNanos + swapBuffersNanos
         )
       }
 
@@ -361,6 +366,18 @@ internal object RenderedFrames {
         ?: return
       lastTiming = timing
 
+      val gpuNanos: Long?
+      val deadlineNanos: Long
+      if (Build.VERSION.SDK_INT >= 31) {
+        gpuNanos = metrics.getMetric(FrameMetrics.GPU_DURATION)
+        deadlineNanos = metrics.getMetric(FrameMetrics.DEADLINE)
+          .takeIf { it > 0 }
+          ?: timing.refreshPeriodNanos
+      } else {
+        gpuNanos = null
+        deadlineNanos = timing.refreshPeriodNanos
+      }
+
       val chainBroken = dropCountSinceLastInvocation > 0
       val predictedPresentNanos = presentPredictor.predict(
         intendedVsyncNanos = intendedVsyncNanos,
@@ -370,11 +387,23 @@ internal object RenderedFrames {
       )
       history.onFrame(
         RenderedFrame(
+          windowTitle = window.attributes.title,
+          isFirstDraw = metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L,
           intendedVsyncNanos = intendedVsyncNanos,
           vsyncNanos = vsyncNanos,
+          startDelayNanos = startDelayNanos,
+          inputHandlingNanos = inputHandlingNanos,
+          animationNanos = animationNanos,
+          layoutMeasureNanos = layoutMeasureNanos,
           drawStartNanos = drawStartNanos,
+          drawNanos = drawNanos,
+          syncNanos = syncNanos,
+          commandIssueNanos = commandIssueNanos,
+          swapBuffersNanos = swapBuffersNanos,
           renderThreadDoneNanos = renderThreadDoneNanos,
+          gpuNanos = gpuNanos,
           frameCompletedNanos = frameCompletedNanos,
+          deadlineNanos = deadlineNanos,
           refreshPeriodNanos = timing.refreshPeriodNanos,
           predictedPresentNanos = predictedPresentNanos,
           reportsDroppedBefore = chainBroken

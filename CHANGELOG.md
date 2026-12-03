@@ -5,6 +5,11 @@ Change Log
 
 * The trigger uptime of tap interactions (`InteractionTrigger.triggerUptime`) now has the touch event's nanosecond precision instead of being truncated to the millisecond: from `MotionEvent.getEventTimeNanos()` on API 34+, and from the hidden `MotionEvent.getEventTimeNano()` before that. Key events stay at millisecond precision: Android doesn't expose more to apps.
 * New `InputEventTrigger.downUptime`: when the gesture or key press the input event is part of started (its ACTION_DOWN). For a tap, that's when the finger touched the screen, usually when the tapped view showed its pressed state.
+* **Breaking:** `FrameTimes.Drawn.windowCount` is replaced by `FrameTimes.Drawn.windowFrames`: the frame of each window that drew in the frame that showed the interaction's result, as a new `WindowFrame`. It has that window's FrameMetrics stages (start delay, input handling, animation, layout and measure, draw, sync, command issue, swap buffers, and the GPU from API 31), whether it was the window's first draw, and its own RenderThread done, frame completed and predicted present times.
+* New `WindowFrame.missedVsyncCount`: how many vsyncs late the frame completed compared with its deadline (FrameMetrics.DEADLINE from API 31, one refresh period before), using the refresh period of the display at that frame.
+* **Breaking:** remove `FrameTimes.Drawn.refreshPeriod`. Use `WindowFrame.missedVsyncCount` instead, which takes into account refresh rate changes.
+* `FrameTimes.Drawn.isPresentPredictionChainBroken` now comes from the window that `predictedPresentUptime` comes from. Before, it was true when the chain of any window was broken.
+* Fix the documentation of `FrameTimes.Drawn.intendedVsyncUptime`: it's the earliest intended vsync across windows, not the latest.
 
 ## Version 0.38
 _2026-12-02_

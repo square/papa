@@ -18,7 +18,7 @@ class WindowFrameHistoryTest {
     val drawn = results.single() as FrameTimes.Drawn
     assertThat(drawn.mainThreadDoneUptime.inWholeNanoseconds).isEqualTo(107)
     assertThat(drawn.renderThreadDoneUptime.inWholeNanoseconds).isEqualTo(110)
-    assertThat(drawn.windowCount).isEqualTo(1)
+    assertThat(drawn.windowFrames).hasSize(1)
   }
 
   @Test
@@ -103,7 +103,7 @@ class WindowFrameHistoryTest {
 
     val drawn = results.single() as FrameTimes.Drawn
     assertThat(drawn.renderThreadDoneUptime.inWholeNanoseconds).isEqualTo(110)
-    assertThat(drawn.windowCount).isEqualTo(1)
+    assertThat(drawn.windowFrames).hasSize(1)
     assertThat(drawn.missingWindowCount).isEqualTo(1)
   }
 
@@ -120,8 +120,36 @@ class WindowFrameHistoryTest {
     val drawn = results.single() as FrameTimes.Drawn
     assertThat(drawn.renderThreadDoneUptime.inWholeNanoseconds).isEqualTo(115)
     assertThat(drawn.predictedPresentUptime.inWholeNanoseconds).isEqualTo(150)
-    assertThat(drawn.windowCount).isEqualTo(2)
+    assertThat(drawn.windowFrames).hasSize(2)
     assertThat(drawn.missingWindowCount).isEqualTo(0)
+  }
+
+  @Test
+  fun `window frames are in completion order and the chain flag follows the latest present`() {
+    val activity = WindowFrameHistory()
+    val dialog = WindowFrameHistory()
+    request(activity to 104L, dialog to 106L, mainThreadDone = 109).start()
+
+    dialog.onFrame(
+      frame(intendedVsync = 100, drawStart = 107, renderThreadDone = 120, present = 150)
+    )
+    activity.onFrame(
+      frame(
+        intendedVsync = 100,
+        drawStart = 105,
+        renderThreadDone = 110,
+        present = 133,
+        reportsDroppedBefore = true
+      )
+    )
+
+    val drawn = results.single() as FrameTimes.Drawn
+    assertThat(drawn.windowFrames.map { it.renderThreadDoneUptime.inWholeNanoseconds })
+      .containsExactly(110L, 120L)
+      .inOrder()
+    assertThat(drawn.windowFrames[0].isPresentPredictionChainBroken).isTrue()
+    // The prediction comes from the dialog, whose chain isn't broken.
+    assertThat(drawn.isPresentPredictionChainBroken).isFalse()
   }
 
   @Test
@@ -135,7 +163,7 @@ class WindowFrameHistoryTest {
     request.timeout()
 
     val drawn = results.single() as FrameTimes.Drawn
-    assertThat(drawn.windowCount).isEqualTo(1)
+    assertThat(drawn.windowFrames).hasSize(1)
     assertThat(drawn.missingWindowCount).isEqualTo(1)
     // A late report doesn't complete the request again.
     dialog.onFrame(frame(intendedVsync = 100, drawStart = 107, renderThreadDone = 115))
@@ -165,13 +193,10 @@ class WindowFrameHistoryTest {
     renderThreadDone: Long,
     present: Long = renderThreadDone + 20,
     reportsDroppedBefore: Boolean = false
-  ) = RenderedFrame(
+  ) = renderedFrame(
     intendedVsyncNanos = intendedVsync,
-    vsyncNanos = intendedVsync,
     drawStartNanos = drawStart,
     renderThreadDoneNanos = renderThreadDone,
-    frameCompletedNanos = renderThreadDone,
-    refreshPeriodNanos = 16,
     predictedPresentNanos = present,
     reportsDroppedBefore = reportsDroppedBefore
   )

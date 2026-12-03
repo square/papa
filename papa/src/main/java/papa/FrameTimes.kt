@@ -11,13 +11,13 @@ import kotlin.time.Duration
 sealed interface FrameTimes {
 
   /**
-   * At least one window drew in the frame that showed the interaction's result. When several
-   * windows drew, each uptime is the latest across these windows.
+   * At least one window drew in the frame that showed the interaction's result. [windowFrames]
+   * has the frame of each of these windows, and the uptimes here combine them.
    */
   data class Drawn(
     /**
-     * The vsync the frame was scheduled for (FrameMetrics.INTENDED_VSYNC_TIMESTAMP). This is
-     * when the frame should have started.
+     * The earliest [WindowFrame.intendedVsyncUptime] of [windowFrames]: the vsync the frame was
+     * scheduled for.
      */
     val intendedVsyncUptime: Duration,
     /**
@@ -27,52 +27,29 @@ sealed interface FrameTimes {
      * to compare with older measurements.
      */
     val mainThreadDoneUptime: Duration,
-    /**
-     * When RenderThread was done with the frame: it had issued the GPU commands and handed the
-     * buffer to the display system (swap buffers). Exact up to API 30. From API 31 it misses any
-     * time the main thread waited for RenderThread to pick up the frame, so it can be a little
-     * early when RenderThread was still busy with the previous frame.
-     */
+    /** The latest [WindowFrame.renderThreadDoneUptime] of [windowFrames]. */
     val renderThreadDoneUptime: Duration,
-    /**
-     * FrameMetrics' frame completed time (INTENDED_VSYNC_TIMESTAMP + TOTAL_DURATION). Up to API
-     * 30 this is the same as [renderThreadDoneUptime]. From API 31 it is the later of
-     * [renderThreadDoneUptime] and the GPU finishing the frame.
-     */
+    /** The latest [WindowFrame.frameCompletedUptime] of [windowFrames]. */
     val frameCompletedUptime: Duration,
-    /** The display's refresh period when the frame was rendered. */
-    val refreshPeriod: Duration,
     /**
-     * Prediction of the hardware vsync at which the display presented the frame, i.e. when the
-     * frame started to show on screen.
-     *
-     * For each frame of a window, this is the first hardware vsync at which SurfaceFlinger could
-     * latch the frame's buffer, i.e. the first one at or after
-     * `frameCompleted + Display.presentationDeadlineNanos`, minus a little slack for buffers
-     * queued right as SurfaceFlinger wakes up. A window presents at most one buffer per vsync,
-     * so the prediction is also at least one refresh period after the window's previous one.
-     * This was calibrated against the present fences reported by SurfaceFlinger on real
-     * devices.
-     *
-     * SurfaceFlinger only latches a buffer once the GPU is done drawing it. From API 31,
-     * [frameCompletedUptime] includes the GPU finishing the frame. Up to API 30, FrameMetrics
-     * doesn't report when the GPU finished, so the prediction can be one vsync early for frames
-     * the GPU finishes late.
+     * The latest [WindowFrame.predictedPresentUptime] of [windowFrames]: when the last of these
+     * windows started to show the frame on screen.
      */
     val predictedPresentUptime: Duration,
     /**
-     * True when FrameMetrics reports were dropped right before this frame. Then the prediction
-     * can't take into account frames still queued ahead of this one, and
-     * [predictedPresentUptime] may be early.
+     * [WindowFrame.isPresentPredictionChainBroken] of the window that [predictedPresentUptime]
+     * comes from.
      */
     val isPresentPredictionChainBroken: Boolean,
-    /** How many windows drew in this frame and had their FrameMetrics reported. */
-    val windowCount: Int,
+    /**
+     * The frame of each window that drew in this frame and had its FrameMetrics reported, in the
+     * order they completed. Never empty.
+     */
+    val windowFrames: List<WindowFrame>,
     /**
      * How many windows drew in this frame but had their FrameMetrics report dropped by the
      * platform, or not received within 5 seconds. Usually 0. When it isn't, the uptimes only
-     * cover the [windowCount] reported windows, and the missing windows may have finished
-     * their frame later.
+     * cover [windowFrames], and the missing windows may have finished their frame later.
      */
     val missingWindowCount: Int
   ) : FrameTimes
