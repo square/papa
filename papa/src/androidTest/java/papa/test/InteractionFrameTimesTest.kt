@@ -1,6 +1,7 @@
 package papa.test
 
 import android.app.Dialog
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.TextView
@@ -10,13 +11,17 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 import papa.FrameTimes
+import papa.InputEventTrigger
 import papa.InteractionRuleClient
+import papa.InteractionTriggerWithPayload
 import papa.InteractionUpdated
 import papa.InteractionUpdated.FrameRendered
+import papa.MainThreadTriggerStack
 import papa.RemovableInteraction
 import papa.test.utilities.TestActivity
 import papa.test.utilities.dismissCheckForUpdates
 import papa.test.utilities.runOnMainSync
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicLong
@@ -39,6 +44,43 @@ class InteractionFrameTimesTest {
       assertThat(frameTimes).isInstanceOf(FrameTimes.NotDrawn::class.java)
       assertThat((frameTimes as FrameTimes.NotDrawn).mainThreadDoneUptime)
         .isGreaterThan(finishUptime.get().nanoseconds)
+    }
+  }
+
+  @Test fun frame_count_starts_at_the_input_event_trigger() {
+    withInteractionClient { activity, client, frameRendered ->
+      val content = activity.findViewById<View>(android.R.id.content)
+      lateinit var trigger: InteractionTriggerWithPayload<InputEventTrigger>
+      val drewAfterTrigger = CountDownLatch(1)
+      runOnMainSync {
+        val deliveryUptime = System.nanoTime().nanoseconds
+        val keyEvent = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
+        trigger = InteractionTriggerWithPayload(
+          triggerUptime = deliveryUptime,
+          name = "key",
+          interactionTrace = null,
+          payload = InputEventTrigger.createTrackingWhenFrameRendered(
+            inputEventWindow = activity.window,
+            inputEvent = keyEvent,
+            deliveryUptime = deliveryUptime
+          )
+        )
+        content.viewTreeObserver.addOnDrawListener { drewAfterTrigger.countDown() }
+        // A frame drawn between the trigger and the interaction start, e.g. a pressed state.
+        content.invalidate()
+      }
+      assertThat(drewAfterTrigger.await(10, SECONDS)).isTrue()
+      InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+
+      runOnMainSync {
+        MainThreadTriggerStack.triggeredBy(trigger, endTraceAfterBlock = false) {
+          client.sendEvent(START)
+        }
+        content.invalidate()
+        client.sendEvent(FINISH)
+      }
+
+      assertThat(frameRendered().frameCount).isEqualTo(2)
     }
   }
 

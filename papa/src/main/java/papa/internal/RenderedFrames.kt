@@ -85,19 +85,19 @@ internal object RenderedFrames {
   }
 
   /**
-   * Marks the start of an interaction, for [onFrameRendered] to count the frames drawn since.
-   * Main thread only.
+   * Marks the start of an interaction's measurements, for [onFrameRendered] to count the frames
+   * drawn since. Main thread only.
    */
   fun frameMark(): DrawnFrameCounter.Mark = frameCounter.mark()
 
   /**
    * Called on the main thread right after the frame that should show an interaction's result,
-   * with [startUptimeNanos] and [finishUptimeNanos] the times when the interaction started and
-   * finished. [onFrameTimes] is called on the main thread with the times of the frame that showed
-   * the result and the number of frames drawn since [startMark] (including that frame), right
-   * away if there's nothing to wait for and otherwise once the FrameMetrics of that frame arrived.
+   * with [startMark] where its measurements start and [finishUptimeNanos] when it finished.
+   * [onFrameTimes] is called on the main thread with the times of the frame that showed the
+   * result and the number of frames drawn since [startMark] (including that frame), right away
+   * if there's nothing to wait for and otherwise once the FrameMetrics of that frame arrived.
    *
-   * If a window added since the interaction started hasn't drawn yet, its first frame is part of
+   * If a window added since [startMark] hasn't drawn yet, its first frame is part of
    * the result, so this first waits for the end of the frame it draws in. That frame comes at most
    * [maxFramesToFirstDraw] frames later: a window added during a traversal has its first
    * traversal in the next frame, and up to API 28 a new window skips drawing in its first
@@ -105,19 +105,23 @@ internal object RenderedFrames {
    * then, e.g. because a pre draw listener cancels its draw, isn't waited for any longer.
    */
   fun onFrameRendered(
-    startUptimeNanos: Long,
+    startMark: InteractionStartMark,
     finishUptimeNanos: Long,
     mainThreadDoneUptime: Duration,
-    startMark: DrawnFrameCounter.Mark,
     onFrameTimes: (frameTimes: FrameTimes, frameCount: Int) -> Unit
   ) {
     Handlers.checkOnMainThread()
     awaitFirstDrawOfNewWindows(
-      startUptimeNanos = startUptimeNanos,
+      startUptimeNanos = startMark.uptimeNanos,
       mainThreadDoneUptime = mainThreadDoneUptime,
       framesLeft = maxFramesToFirstDraw
     ) { lastMainThreadDoneUptime ->
-      reportFrameTimes(finishUptimeNanos, lastMainThreadDoneUptime, startMark, onFrameTimes)
+      reportFrameTimes(
+        finishUptimeNanos,
+        lastMainThreadDoneUptime,
+        startMark.frameMark,
+        onFrameTimes
+      )
     }
   }
 

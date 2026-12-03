@@ -7,6 +7,7 @@ import papa.InteractionUpdated.EventRecorded
 import papa.InteractionUpdated.Finished
 import papa.InteractionUpdated.FrameRendered
 import papa.InteractionUpdated.Started
+import papa.internal.InteractionStartMark
 import papa.internal.RenderedFrames
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -115,9 +116,9 @@ private class InteractionEngine<ParentEventType : Any>(
 
     override val sentEvents = mutableListOf<SentEvent<ParentEventType>>()
 
-    private val startFrameMark = RenderedFrames.frameMark()
-
-    private val startUptimeNanos = System.nanoTime()
+    /** Measurements start at the input event that triggered the interaction, if any. */
+    private val startMark = interactionTrigger?.toInputEventTriggerOrNull()?.payload?.startMark
+      ?: InteractionStartMark.now()
 
     /**
      * Note: this must implement [Runnable]. A lambda would compile fine but then be wrapped into
@@ -186,10 +187,9 @@ private class InteractionEngine<ParentEventType : Any>(
           val interaction = this@RealRunningInteraction
           finishingInteractions -= interaction
           RenderedFrames.onFrameRendered(
-            startUptimeNanos = startUptimeNanos,
+            startMark = startMark,
             finishUptimeNanos = finishUptimeNanos,
-            mainThreadDoneUptime = frameRenderedUptime,
-            startMark = startFrameMark
+            mainThreadDoneUptime = frameRenderedUptime
           ) { frameTimes, frameCount ->
             updateListener.onInteractionUpdate(
               FrameRendered(sentEvent, interaction, frameTimes, frameCount)
