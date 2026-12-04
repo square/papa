@@ -1,6 +1,11 @@
 package papa.test
 
 import android.app.Dialog
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.Choreographer
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.TextView
@@ -10,17 +15,23 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 import papa.FrameTimes
+import papa.InputEventTrigger
 import papa.InteractionRuleClient
+import papa.InteractionTriggerWithPayload
 import papa.InteractionUpdated
 import papa.InteractionUpdated.FrameRendered
+import papa.MainThreadActivity
+import papa.MainThreadTriggerStack
 import papa.RemovableInteraction
 import papa.test.utilities.TestActivity
 import papa.test.utilities.dismissCheckForUpdates
 import papa.test.utilities.runOnMainSync
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
 class InteractionFrameTimesTest {
@@ -40,6 +51,113 @@ class InteractionFrameTimesTest {
       assertThat((frameTimes as FrameTimes.NotDrawn).mainThreadDoneUptime)
         .isGreaterThan(finishUptime.get().nanoseconds)
     }
+  }
+
+  @Test fun frame_count_starts_at_the_input_event_trigger() {
+    withInteractionClient { activity, client, frameRendered ->
+      val content = activity.findViewById<View>(android.R.id.content)
+      lateinit var trigger: InteractionTriggerWithPayload<InputEventTrigger>
+      val drewAfterTrigger = CountDownLatch(1)
+      runOnMainSync {
+        val deliveryUptime = System.nanoTime().nanoseconds
+        val keyEvent = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
+        trigger = InteractionTriggerWithPayload(
+          triggerUptime = deliveryUptime,
+          name = "key",
+          interactionTrace = null,
+          payload = InputEventTrigger.createTrackingWhenFrameRendered(
+            inputEventWindow = activity.window,
+            inputEvent = keyEvent,
+            deliveryUptime = deliveryUptime
+          )
+        )
+        content.viewTreeObserver.addOnDrawListener { drewAfterTrigger.countDown() }
+        // A frame drawn between the trigger and the interaction start, e.g. a pressed state.
+        content.invalidate()
+      }
+      assertThat(drewAfterTrigger.await(10, SECONDS)).isTrue()
+      InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+
+      runOnMainSync {
+        MainThreadTriggerStack.triggeredBy(trigger, endTraceAfterBlock = false) {
+          client.sendEvent(START)
+        }
+        content.invalidate()
+        client.sendEvent(FINISH)
+      }
+
+      assertThat(frameRendered().frameCount).isEqualTo(2)
+    }
+  }
+
+  @Test fun frames_drawn_before_the_result_are_intermediate_frames() {
+    withInteractionClient { activity, client, frameRendered ->
+      val content = activity.findViewById<View>(android.R.id.content)
+      runOnMainSync {
+        client.sendEvent(START)
+        content.invalidate()
+        var framesLeft = 3
+        // Frame callbacks run before the traversal, so each of these frames draws. The
+        // interaction finishes in the third one, which shows the result.
+        Choreographer.getInstance().postFrameCallback(object : Choreographer.FrameCallback {
+          override fun doFrame(frameTimeNanos: Long) {
+            framesLeft--
+            if (framesLeft > 0) {
+              content.invalidate()
+              Choreographer.getInstance().postFrameCallback(this)
+            } else {
+              content.invalidate()
+              client.sendEvent(FINISH)
+            }
+          }
+        })
+      }
+
+      val rendered = frameRendered()
+      assertThat(rendered.frameCount).isEqualTo(3)
+      assertThat(rendered.intermediateFrames.count).isEqualTo(2)
+      assertThat(rendered.intermediateFrames.longest).isNotNull()
+      val drawn = rendered.frameTimes as FrameTimes.Drawn
+      val windowFrame = drawn.windowFrames.single()
+      assertThat(windowFrame.windowTitle).contains(TestActivity::class.java.name)
+      assertThat(windowFrame.isDrawnByMainThread).isTrue()
+      assertThat(windowFrame.renderThreadDoneUptime).isEqualTo(drawn.renderThreadDoneUptime)
+    }
+  }
+
+  @Test fun main_thread_activity_times_the_messages_of_the_interaction() {
+    withInteractionClient { activity, client, frameRendered ->
+      val content = activity.findViewById<View>(android.R.id.content)
+      runOnMainSync {
+        client.sendEvent(START)
+        Handler(Looper.getMainLooper()).post(
+          SlowMessage {
+            // Busy but not on a CPU.
+            Thread.sleep(50)
+            content.invalidate()
+            client.sendEvent(FINISH)
+          }
+        )
+      }
+
+      val mainThread = frameRendered().mainThread
+      if (Build.VERSION.SDK_INT == 28) {
+        // MainThreadMessageSpy is always off on API 28.
+        assertThat(mainThread).isInstanceOf(MainThreadActivity.CpuOnly::class.java)
+        return@withInteractionClient
+      }
+      val withLooperSpy = mainThread as MainThreadActivity.WithLooperSpy
+      assertThat(withLooperSpy.longestMessage.description).contains(SlowMessage::class.java.name)
+      assertThat(withLooperSpy.longestMessage.duration).isAtLeast(50.milliseconds)
+      assertThat(withLooperSpy.busyDuration).isAtLeast(withLooperSpy.longestMessage.duration)
+      // The message that started the interaction, the slow one, and the frame.
+      assertThat(withLooperSpy.messageCount).isAtLeast(3)
+      assertThat(withLooperSpy.cpuDuration).isLessThan(withLooperSpy.busyDuration)
+    }
+  }
+
+  private class SlowMessage(private val block: () -> Unit) : Runnable {
+    override fun run() = block()
   }
 
   // Up to API 28, a new window skips drawing in its first traversal.

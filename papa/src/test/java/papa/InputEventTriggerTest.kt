@@ -3,6 +3,7 @@ package papa
 import android.app.Activity
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.ViewTreeObserver
 import android.view.Window
 import com.google.common.truth.Truth.assertThat
@@ -15,6 +16,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.ref.WeakReference
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
 @RunWith(RobolectricTestRunner::class)
@@ -95,6 +97,24 @@ class InputEventTriggerTest {
     }
 
     assertThat(trigger.get()).isNull()
+  }
+
+  @Test
+  fun `down uptime of a tap is when the finger touched the screen`() {
+    val up = MotionEvent.obtain(1_000L, 1_200L, MotionEvent.ACTION_UP, 0f, 0f, 0)
+
+    val trigger = InputEventTrigger.createForTest(up, deliveryUptime = 1_201.milliseconds)
+
+    assertThat(trigger.downUptime).isEqualTo(1_000.milliseconds)
+  }
+
+  @Test
+  fun `down uptime of a key event is when the key was pressed`() {
+    val up = KeyEvent(1_000L, 1_200L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, 0)
+
+    val trigger = InputEventTrigger.createForTest(up, deliveryUptime = 1_201.milliseconds)
+
+    assertThat(trigger.downUptime).isEqualTo(1_000.milliseconds)
   }
 
   @Test

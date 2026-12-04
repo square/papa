@@ -1,17 +1,37 @@
 package papa
 
 import android.view.InputEvent
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.ViewTreeObserver
 import android.view.Window
+import papa.internal.InteractionStartMark
 import papa.internal.onNextPreDraw
 import java.util.WeakHashMap
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 class InputEventTrigger private constructor(
   val inputEvent: InputEvent,
   val deliveryUptime: Duration,
-  private val frame: NextFrame
+  private val frame: NextFrame,
+  /** Null for triggers created for tests. */
+  internal val startMark: InteractionStartMark?
 ) {
+  /**
+   * When the gesture or key press that [inputEvent] is part of started: the time of the touch's
+   * ACTION_DOWN for a [MotionEvent], or of the key's ACTION_DOWN for a [KeyEvent]. For a tap
+   * (triggered by ACTION_UP), that's when the finger touched the screen, and the tapped view
+   * typically showed its pressed state in response to that event. Same clock as
+   * [InteractionTrigger.triggerUptime], with millisecond precision: Android doesn't expose more.
+   */
+  val downUptime: Duration
+    get() = when (inputEvent) {
+      is MotionEvent -> inputEvent.downTime.milliseconds
+      is KeyEvent -> inputEvent.downTime.milliseconds
+      else -> inputEvent.eventTime.milliseconds
+    }
+
   val renderedUptime: Duration?
     get() = frame.renderedUptime
   val rendered: Boolean
@@ -71,7 +91,7 @@ class InputEventTrigger private constructor(
       val viewTreeObserver = inputEventWindow.peekDecorView()?.viewTreeObserver
       val frame = viewTreeObserver?.let { nextFrames[it] }
         ?: inputEventWindow.trackNextFrame(viewTreeObserver)
-      return InputEventTrigger(inputEvent, deliveryUptime, frame)
+      return InputEventTrigger(inputEvent, deliveryUptime, frame, InteractionStartMark.now())
     }
 
     private fun Window.trackNextFrame(viewTreeObserver: ViewTreeObserver?): NextFrame {
@@ -104,7 +124,7 @@ class InputEventTrigger private constructor(
       inputEvent: InputEvent,
       deliveryUptime: Duration
     ): InputEventTrigger {
-      return InputEventTrigger(inputEvent, deliveryUptime, NextFrame())
+      return InputEventTrigger(inputEvent, deliveryUptime, NextFrame(), startMark = null)
     }
   }
 }

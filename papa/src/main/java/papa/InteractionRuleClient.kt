@@ -7,6 +7,7 @@ import papa.InteractionUpdated.EventRecorded
 import papa.InteractionUpdated.Finished
 import papa.InteractionUpdated.FrameRendered
 import papa.InteractionUpdated.Started
+import papa.internal.InteractionStartMark
 import papa.internal.RenderedFrames
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -115,9 +116,11 @@ private class InteractionEngine<ParentEventType : Any>(
 
     override val sentEvents = mutableListOf<SentEvent<ParentEventType>>()
 
-    private val startFrameMark = RenderedFrames.frameMark()
+    /** Measurements start at the input event that triggered the interaction, if any. */
+    private val startMark = interactionTrigger?.toInputEventTriggerOrNull()?.payload?.startMark
+      ?: InteractionStartMark.now()
 
-    private val startUptimeNanos = System.nanoTime()
+    private val intermediateFrames = RenderedFrames.openIntermediateFrames(startMark)
 
     /**
      * Note: this must implement [Runnable]. A lambda would compile fine but then be wrapped into
@@ -129,6 +132,7 @@ private class InteractionEngine<ParentEventType : Any>(
         "PAPA-cancel:timeout"
       }
       stopRunning()
+      RenderedFrames.cancelIntermediateFrames(intermediateFrames)
       trace.endTrace()
       updateListener.onInteractionUpdate(CanceledOnTimeout(cancelTimeout, this))
     }
@@ -138,6 +142,7 @@ private class InteractionEngine<ParentEventType : Any>(
         "PAPA-cancel:ruleRemoved"
       }
       stopRunning()
+      RenderedFrames.cancelIntermediateFrames(intermediateFrames)
       trace.endTrace()
       updateListener.onInteractionUpdate(CanceledOnRuleRemoved(this))
     }
@@ -163,6 +168,7 @@ private class InteractionEngine<ParentEventType : Any>(
         "PAPA-cancel:${sentEvent.event}:$reason"
       }
       stopRunning()
+      RenderedFrames.cancelIntermediateFrames(intermediateFrames)
       trace.endTrace()
       updateListener.onInteractionUpdate(CanceledOnEvent(sentEvent, this, reason))
     }
@@ -186,13 +192,20 @@ private class InteractionEngine<ParentEventType : Any>(
           val interaction = this@RealRunningInteraction
           finishingInteractions -= interaction
           RenderedFrames.onFrameRendered(
-            startUptimeNanos = startUptimeNanos,
+            startMark = startMark,
+            intermediateFrames = intermediateFrames,
             finishUptimeNanos = finishUptimeNanos,
-            mainThreadDoneUptime = frameRenderedUptime,
-            startMark = startFrameMark
-          ) { frameTimes, frameCount ->
+            mainThreadDoneUptime = frameRenderedUptime
+          ) { frameTimes, frameCount, intermediateFrames, mainThread ->
             updateListener.onInteractionUpdate(
-              FrameRendered(sentEvent, interaction, frameTimes, frameCount)
+              FrameRendered(
+                event = sentEvent,
+                interaction = interaction,
+                frameTimes = frameTimes,
+                frameCount = frameCount,
+                intermediateFrames = intermediateFrames,
+                mainThread = mainThread
+              )
             )
           }
         }

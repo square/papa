@@ -218,27 +218,25 @@ public abstract interface class papa/FrameTimes {
 }
 
 public final class papa/FrameTimes$Drawn : papa/FrameTimes {
-	public synthetic fun <init> (JJJJJJZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJJJJZLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-UwyO8pc ()J
 	public final fun component2-UwyO8pc ()J
 	public final fun component3-UwyO8pc ()J
 	public final fun component4-UwyO8pc ()J
 	public final fun component5-UwyO8pc ()J
-	public final fun component6-UwyO8pc ()J
-	public final fun component7 ()Z
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/util/List;
 	public final fun component8 ()I
-	public final fun component9 ()I
-	public final fun copy-lfMV6eI (JJJJJJZII)Lpapa/FrameTimes$Drawn;
-	public static synthetic fun copy-lfMV6eI$default (Lpapa/FrameTimes$Drawn;JJJJJJZIIILjava/lang/Object;)Lpapa/FrameTimes$Drawn;
+	public final fun copy-6UhtCWM (JJJJJZLjava/util/List;I)Lpapa/FrameTimes$Drawn;
+	public static synthetic fun copy-6UhtCWM$default (Lpapa/FrameTimes$Drawn;JJJJJZLjava/util/List;IILjava/lang/Object;)Lpapa/FrameTimes$Drawn;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFrameCompletedUptime-UwyO8pc ()J
 	public final fun getIntendedVsyncUptime-UwyO8pc ()J
 	public final fun getMainThreadDoneUptime-UwyO8pc ()J
 	public final fun getMissingWindowCount ()I
 	public final fun getPredictedPresentUptime-UwyO8pc ()J
-	public final fun getRefreshPeriod-UwyO8pc ()J
 	public final fun getRenderThreadDoneUptime-UwyO8pc ()J
-	public final fun getWindowCount ()I
+	public final fun getWindowFrames ()Ljava/util/List;
 	public fun hashCode ()I
 	public final fun isPresentPredictionChainBroken ()Z
 	public fun toString ()Ljava/lang/String;
@@ -268,8 +266,9 @@ public final class papa/FrameTimes$NotDrawn : papa/FrameTimes {
 
 public final class papa/InputEventTrigger {
 	public static final field Companion Lpapa/InputEventTrigger$Companion;
-	public synthetic fun <init> (Landroid/view/InputEvent;JLpapa/InputEventTrigger$NextFrame;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Landroid/view/InputEvent;JLpapa/InputEventTrigger$NextFrame;Lpapa/internal/InteractionStartMark;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getDeliveryUptime-UwyO8pc ()J
+	public final fun getDownUptime-UwyO8pc ()J
 	public final fun getInputEvent ()Landroid/view/InputEvent;
 	public final fun getRendered ()Z
 	public final fun getRenderedUptime-FghU774 ()Lkotlin/time/Duration;
@@ -454,18 +453,22 @@ public final class papa/InteractionUpdated$Finished : papa/InteractionUpdated$Wi
 }
 
 public final class papa/InteractionUpdated$FrameRendered : papa/InteractionUpdated$WithEvent {
-	public fun <init> (Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;I)V
+	public fun <init> (Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;ILpapa/IntermediateFrames;Lpapa/MainThreadActivity;)V
 	public final fun component1 ()Lpapa/SentEvent;
 	public final fun component2 ()Lpapa/InteractionInFlight;
 	public final fun component3 ()Lpapa/FrameTimes;
 	public final fun component4 ()I
-	public final fun copy (Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;I)Lpapa/InteractionUpdated$FrameRendered;
-	public static synthetic fun copy$default (Lpapa/InteractionUpdated$FrameRendered;Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;IILjava/lang/Object;)Lpapa/InteractionUpdated$FrameRendered;
+	public final fun component5 ()Lpapa/IntermediateFrames;
+	public final fun component6 ()Lpapa/MainThreadActivity;
+	public final fun copy (Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;ILpapa/IntermediateFrames;Lpapa/MainThreadActivity;)Lpapa/InteractionUpdated$FrameRendered;
+	public static synthetic fun copy$default (Lpapa/InteractionUpdated$FrameRendered;Lpapa/SentEvent;Lpapa/InteractionInFlight;Lpapa/FrameTimes;ILpapa/IntermediateFrames;Lpapa/MainThreadActivity;ILjava/lang/Object;)Lpapa/InteractionUpdated$FrameRendered;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEvent ()Lpapa/SentEvent;
 	public final fun getFrameCount ()I
 	public final fun getFrameTimes ()Lpapa/FrameTimes;
 	public fun getInteraction ()Lpapa/InteractionInFlight;
+	public final fun getIntermediateFrames ()Lpapa/IntermediateFrames;
+	public final fun getMainThread ()Lpapa/MainThreadActivity;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -485,6 +488,72 @@ public final class papa/InteractionUpdated$Started : papa/InteractionUpdated$Wit
 
 public abstract interface class papa/InteractionUpdated$WithEvent : papa/InteractionUpdated {
 	public abstract fun getEvent ()Lpapa/SentEvent;
+}
+
+public final class papa/IntermediateFrames {
+	public fun <init> (IIIILpapa/WindowFrame;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()Lpapa/WindowFrame;
+	public final fun copy (IIIILpapa/WindowFrame;)Lpapa/IntermediateFrames;
+	public static synthetic fun copy$default (Lpapa/IntermediateFrames;IIIILpapa/WindowFrame;ILjava/lang/Object;)Lpapa/IntermediateFrames;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()I
+	public final fun getJankyCount ()I
+	public final fun getLongest ()Lpapa/WindowFrame;
+	public final fun getMissedVsyncCount ()I
+	public final fun getMissingCount ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class papa/MainThreadActivity {
+	public abstract fun getCpuDuration-UwyO8pc ()J
+}
+
+public final class papa/MainThreadActivity$CpuOnly : papa/MainThreadActivity {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lpapa/MainThreadActivity$CpuOnly;
+	public static synthetic fun copy-LRDsOJo$default (Lpapa/MainThreadActivity$CpuOnly;JILjava/lang/Object;)Lpapa/MainThreadActivity$CpuOnly;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getCpuDuration-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class papa/MainThreadActivity$WithLooperSpy : papa/MainThreadActivity {
+	public synthetic fun <init> (JJILpapa/MainThreadMessage;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2-UwyO8pc ()J
+	public final fun component3 ()I
+	public final fun component4 ()Lpapa/MainThreadMessage;
+	public final fun copy-O4J4VbY (JJILpapa/MainThreadMessage;)Lpapa/MainThreadActivity$WithLooperSpy;
+	public static synthetic fun copy-O4J4VbY$default (Lpapa/MainThreadActivity$WithLooperSpy;JJILpapa/MainThreadMessage;ILjava/lang/Object;)Lpapa/MainThreadActivity$WithLooperSpy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBusyDuration-UwyO8pc ()J
+	public fun getCpuDuration-UwyO8pc ()J
+	public final fun getLongestMessage ()Lpapa/MainThreadMessage;
+	public final fun getMessageCount ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class papa/MainThreadMessage {
+	public synthetic fun <init> (Ljava/lang/String;JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2-UwyO8pc ()J
+	public final fun component3-UwyO8pc ()J
+	public final fun copy-5qebJ5I (Ljava/lang/String;JJ)Lpapa/MainThreadMessage;
+	public static synthetic fun copy-5qebJ5I$default (Lpapa/MainThreadMessage;Ljava/lang/String;JJILjava/lang/Object;)Lpapa/MainThreadMessage;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getDuration-UwyO8pc ()J
+	public final fun getStartUptime-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class papa/MainThreadTriggerStack {
@@ -659,6 +728,53 @@ public final class papa/TriggerData$Unknown : papa/TriggerData {
 	public static final field INSTANCE Lpapa/TriggerData$Unknown;
 	public fun getDurationUptimeMillis ()J
 	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class papa/WindowFrame {
+	public synthetic fun <init> (Ljava/lang/String;ZZJJJJJJJJJJLkotlin/time/Duration;JJIJZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10-UwyO8pc ()J
+	public final fun component11-UwyO8pc ()J
+	public final fun component12-UwyO8pc ()J
+	public final fun component13-UwyO8pc ()J
+	public final fun component14-FghU774 ()Lkotlin/time/Duration;
+	public final fun component15-UwyO8pc ()J
+	public final fun component16-UwyO8pc ()J
+	public final fun component17 ()I
+	public final fun component18-UwyO8pc ()J
+	public final fun component19 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4-UwyO8pc ()J
+	public final fun component5-UwyO8pc ()J
+	public final fun component6-UwyO8pc ()J
+	public final fun component7-UwyO8pc ()J
+	public final fun component8-UwyO8pc ()J
+	public final fun component9-UwyO8pc ()J
+	public final fun copy-GVSkHbk (Ljava/lang/String;ZZJJJJJJJJJJLkotlin/time/Duration;JJIJZ)Lpapa/WindowFrame;
+	public static synthetic fun copy-GVSkHbk$default (Lpapa/WindowFrame;Ljava/lang/String;ZZJJJJJJJJJJLkotlin/time/Duration;JJIJZILjava/lang/Object;)Lpapa/WindowFrame;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnimation-UwyO8pc ()J
+	public final fun getCommandIssue-UwyO8pc ()J
+	public final fun getDeadline-UwyO8pc ()J
+	public final fun getDraw-UwyO8pc ()J
+	public final fun getFrameCompletedUptime-UwyO8pc ()J
+	public final fun getGpu-FghU774 ()Lkotlin/time/Duration;
+	public final fun getInputHandling-UwyO8pc ()J
+	public final fun getIntendedVsyncUptime-UwyO8pc ()J
+	public final fun getLayoutMeasure-UwyO8pc ()J
+	public final fun getMissedVsyncCount ()I
+	public final fun getPredictedPresentUptime-UwyO8pc ()J
+	public final fun getRenderThreadDoneUptime-UwyO8pc ()J
+	public final fun getStartDelay-UwyO8pc ()J
+	public final fun getSwapBuffers-UwyO8pc ()J
+	public final fun getSync-UwyO8pc ()J
+	public final fun getWindowTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isDrawnByMainThread ()Z
+	public final fun isFirstDraw ()Z
+	public final fun isPresentPredictionChainBroken ()Z
 	public fun toString ()Ljava/lang/String;
 }
 

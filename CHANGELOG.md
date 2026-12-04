@@ -1,6 +1,20 @@
 Change Log
 ==========
 
+## Unreleased
+
+* The trigger uptime of tap interactions (`InteractionTrigger.triggerUptime`) now has the touch event's nanosecond precision instead of being truncated to the millisecond: from `MotionEvent.getEventTimeNanos()` on API 34+, and from the hidden `MotionEvent.getEventTimeNano()` before that. Key events stay at millisecond precision: Android doesn't expose more to apps.
+* New `InputEventTrigger.downUptime`: when the gesture or key press the input event is part of started (its ACTION_DOWN). For a tap, that's when the finger touched the screen, usually when the tapped view showed its pressed state.
+* **Breaking:** `FrameTimes.Drawn.windowCount` is replaced by `FrameTimes.Drawn.windowFrames`: the frame of each window that drew in the frame that showed the interaction's result, as a new `WindowFrame`. It has that window's FrameMetrics stages (start delay, input handling, animation, layout and measure, draw, sync, command issue, swap buffers, and the GPU from API 31), whether it was the window's first draw, and its own RenderThread done, frame completed and predicted present times.
+* New `WindowFrame.missedVsyncCount`: how many vsyncs late the frame completed compared with its deadline (FrameMetrics.DEADLINE from API 31, one refresh period before), using the refresh period of the display at that frame.
+* **Breaking:** remove `FrameTimes.Drawn.refreshPeriod`. Use `WindowFrame.missedVsyncCount` instead, which takes into account refresh rate changes.
+* `FrameTimes.Drawn.isPresentPredictionChainBroken` now comes from the window that `predictedPresentUptime` comes from. Before, it was true when the chain of any window was broken.
+* Fix the documentation of `FrameTimes.Drawn.intendedVsyncUptime`: it's the earliest intended vsync across windows, not the latest.
+* `FrameRendered.frameCount` now counts from when PAPA dispatched the input event that triggered the interaction, for interactions triggered by PAPA's input tracking (an `InputEventTrigger` payload), instead of from the interaction start. That includes frames drawn between the input event and the start, e.g. when the interaction starts in a click listener that Android posts after the tap.
+* New `FrameRendered.intermediateFrames`: the frames windows drew while the interaction was in flight, from where `frameCount` starts to the frame that showed the result. `IntermediateFrames` has how many were reported or dropped, how many missed their deadline and the total vsyncs they missed (first draws excluded, as the platform does), and the longest one as a `WindowFrame`. It's computed on the frame metrics thread from the FrameMetrics PAPA already receives. **Breaking** for code that creates `FrameRendered`, e.g. in tests: its constructor takes the new parameter.
+* When no window drew, `FrameRendered` is now delivered after a hop to the frame metrics thread instead of right away.
+* New `FrameRendered.mainThread`: what the main thread did from where `frameCount` starts to when it was done with the frame that showed the result. `MainThreadActivity.CpuOnly` has the main thread CPU time. When `MainThreadMessageSpy` is on (the default, except on API 28), `MainThreadActivity.WithLooperSpy` also has the time spent running main thread messages, how many ran, and the longest one. **Breaking** for code that creates `FrameRendered`: its constructor takes the new parameter.
+
 ## Version 0.38
 _2026-12-02_
 

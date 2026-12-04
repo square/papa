@@ -1,27 +1,47 @@
 package papa.internal
 
 import papa.FrameTimes
+import papa.WindowFrame
 import kotlin.time.Duration.Companion.nanoseconds
 
 /**
- * One frame of one window, from its FrameMetrics. Uptimes are [System.nanoTime] nanos.
+ * One frame of one window, from its FrameMetrics. Uptimes are [System.nanoTime] nanos, see
+ * [WindowFrame] for what each value is.
  */
 internal class RenderedFrame(
+  /** WindowManager.LayoutParams.title, read when the frame was reported. */
+  val windowTitle: CharSequence?,
+  val isFirstDraw: Boolean,
   val intendedVsyncNanos: Long,
   /** FrameMetrics.VSYNC_TIMESTAMP: the frame time used by animations. */
   val vsyncNanos: Long,
+  val startDelayNanos: Long,
+  val inputHandlingNanos: Long,
+  val animationNanos: Long,
+  val layoutMeasureNanos: Long,
   /**
    * When the main thread started drawing this window (FrameMetrics DRAW_START). For frames that
    * RenderThread drew on its own, hwui sets it to [vsyncNanos].
    */
   val drawStartNanos: Long,
+  val drawNanos: Long,
+  val syncNanos: Long,
+  val commandIssueNanos: Long,
+  val swapBuffersNanos: Long,
   val renderThreadDoneNanos: Long,
+  /** Null below API 31. */
+  val gpuNanos: Long?,
   val frameCompletedNanos: Long,
+  val deadlineNanos: Long,
   val refreshPeriodNanos: Long,
   val predictedPresentNanos: Long,
+  /** How many FrameMetrics reports of this window were dropped right before this frame. */
+  val droppedReportsBefore: Int
+) {
   /** Whether FrameMetrics reports were dropped right before this frame. */
   val reportsDroppedBefore: Boolean
-) {
+    get() = droppedReportsBefore > 0
+
   /**
    * Whether the main thread drew this frame. Otherwise RenderThread drew it on its own: to run a
    * RenderThread animation (e.g. a ripple), or to draw on the next vsync a frame from the main
@@ -30,6 +50,50 @@ internal class RenderedFrame(
    */
   val drawnByMainThread: Boolean
     get() = drawStartNanos > vsyncNanos
+
+  /**
+   * When the main thread drew this frame, or its vsync if RenderThread drew it on its own. Used
+   * to tell whether a frame came before or after a main thread time.
+   */
+  val spanKeyNanos: Long
+    get() = if (drawnByMainThread) drawStartNanos else vsyncNanos
+
+  /** From the intended vsync to frame completed (FrameMetrics.TOTAL_DURATION). */
+  val durationNanos: Long
+    get() = frameCompletedNanos - intendedVsyncNanos
+
+  /** See [WindowFrame.missedVsyncCount]. */
+  val missedVsyncCount: Int
+    get() {
+      val lateNanos = frameCompletedNanos - intendedVsyncNanos - deadlineNanos
+      if (lateNanos <= 0 || refreshPeriodNanos <= 0) {
+        return 0
+      }
+      val missed = (lateNanos + refreshPeriodNanos - 1) / refreshPeriodNanos
+      return missed.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+  fun toWindowFrame() = WindowFrame(
+    windowTitle = windowTitle?.toString() ?: "",
+    isFirstDraw = isFirstDraw,
+    isDrawnByMainThread = drawnByMainThread,
+    intendedVsyncUptime = intendedVsyncNanos.nanoseconds,
+    startDelay = startDelayNanos.nanoseconds,
+    inputHandling = inputHandlingNanos.nanoseconds,
+    animation = animationNanos.nanoseconds,
+    layoutMeasure = layoutMeasureNanos.nanoseconds,
+    draw = drawNanos.nanoseconds,
+    sync = syncNanos.nanoseconds,
+    commandIssue = commandIssueNanos.nanoseconds,
+    swapBuffers = swapBuffersNanos.nanoseconds,
+    renderThreadDoneUptime = renderThreadDoneNanos.nanoseconds,
+    gpu = gpuNanos?.nanoseconds,
+    frameCompletedUptime = frameCompletedNanos.nanoseconds,
+    deadline = deadlineNanos.nanoseconds,
+    missedVsyncCount = missedVsyncCount,
+    predictedPresentUptime = predictedPresentNanos.nanoseconds,
+    isPresentPredictionChainBroken = reportsDroppedBefore
+  )
 }
 
 /**
@@ -204,10 +268,9 @@ internal class FrameRequest(
         mainThreadDoneUptime = mainThreadDoneNanos.nanoseconds,
         renderThreadDoneUptime = frames.maxOf { it.renderThreadDoneNanos }.nanoseconds,
         frameCompletedUptime = frames.maxOf { it.frameCompletedNanos }.nanoseconds,
-        refreshPeriod = lastPresented.refreshPeriodNanos.nanoseconds,
         predictedPresentUptime = lastPresented.predictedPresentNanos.nanoseconds,
-        isPresentPredictionChainBroken = frames.any { it.reportsDroppedBefore },
-        windowCount = frames.size,
+        isPresentPredictionChainBroken = lastPresented.reportsDroppedBefore,
+        windowFrames = frames.sortedBy { it.frameCompletedNanos }.map { it.toWindowFrame() },
         missingWindowCount = windowDraws.size - frames.size
       )
     }

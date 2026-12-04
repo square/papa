@@ -31,6 +31,7 @@ internal object ApplicationHolder {
     RenderedFrames.install()
     if (resources.getBoolean(R.bool.papa_spy_main_thread_messages)) {
       MainThreadMessageSpy.startSpyingMainThreadDispatching()
+      MainThreadMessages.install()
     }
     if (resources.getBoolean(R.bool.papa_track_main_thread_triggers)) {
       MainThreadTriggerTracer.install()
