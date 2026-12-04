@@ -1,6 +1,10 @@
 Change Log
 ==========
 
+## Unreleased
+
+* The trigger uptime of tap interactions (`InteractionTrigger.triggerUptime`) now has the touch event's nanosecond precision instead of being truncated to the millisecond: from `MotionEvent.getEventTimeNanos()` on API 34+, and from the hidden `MotionEvent.getEventTimeNano()` before that. Key events stay at millisecond precision: Android doesn't expose more to apps.
+
 ## Version 0.38
 _2026-12-02_
 
