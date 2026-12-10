@@ -15,6 +15,9 @@ workflows:
     '.github/workflows/publish-release.yml':
         - 'actions/checkout@v3.7.0'
         - 'actions/setup-java@v3.14.2'
+    '.github/workflows/verify-actions-lock.yml':
+        - 'actions/checkout@v3.7.0'
+        - 'github/gh-actions-lock@verify/v0.5.1'
 dependencies:
     'actions/checkout@v3.7.0':
         ref: 'v3.7.0'
@@ -41,6 +44,11 @@ dependencies:
         commit: 'sha1-ea165f8d65b6e75b540449e92b4886f43607fa02'
         owner_id: 44036562
         repo_id: 192625955
+    'github/gh-actions-lock@verify/v0.5.1':
+        ref: 'verify/v0.5.1'
+        commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
+        owner_id: 9919
+        repo_id: 1217640442
     'gradle/gradle-build-action@v2.12.0':
         ref: 'v2.12.0'
         commit: 'sha1-a8f75513eafdebd8141bd1cd4e30fcd194af8dfa'
