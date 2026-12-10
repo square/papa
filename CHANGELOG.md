@@ -1,6 +1,11 @@
 Change Log
 ==========
 
+## Unreleased
+
+* Fix `Choreographers.isInChoreographerFrame()` returning false in a frame that Espresso runs, e.g. from `Espresso.onIdle()`. Espresso runs main thread messages, including Choreographer frames, from within one of its own messages, so the current main thread message is Espresso's: PAPA now falls back to checking the stacktrace then. Before, an interaction that finished in such a frame waited for the next frame, and `FrameRendered` could report a later frame, or wait 5 seconds and report `Drawn` with `missingWindowCount` ≥ 1 when a window traversed in that next frame without drawing anything. Production apps weren't affected.
+* Fix `FrameRendered` reporting `NotDrawn`, or `Drawn` without the frame of the window drawing the result, for interactions that finish while that window draws, e.g. from `View.onDraw()` or a Compose draw modifier. PAPA records when a window draws at the start of its draw, so that draw came before the finish and didn't count. Now an interaction that finishes in a frame in which windows already drew reports that frame, with all the windows that drew in it.
+
 ## Version 0.39
 _2026-12-04_
 
