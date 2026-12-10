@@ -22,8 +22,9 @@ object Choreographers {
    *
    * When [MainThreadMessageSpy.enabled] is true, we rely on the toString of the current main
    * thread message to check this, and we cache the result for the duration of the current main
-   * thread message. When [MainThreadMessageSpy.enabled] is false, we capture a stacktrace (which is
-   * slower) and look for Choreographer#doFrame in the stacktrace.
+   * thread message. When [MainThreadMessageSpy.enabled] is false, or when the current message is
+   * Espresso's, we capture a stacktrace (which is slower) and look for Choreographer#doFrame in the
+   * stacktrace.
    *
    * This approach is overall fragile and needs to be tested against new versions of Android.
    */
@@ -31,7 +32,7 @@ object Choreographers {
     if (!Handlers.isOnMainThread) {
       return false
     }
-    if (MainThreadMessageSpy.enabled) {
+    if (MainThreadMessageSpy.enabled && !isInEspressoMessage()) {
       return isInChoreographerFrameMessage
     }
     // Fallback to slower method: capturing a stacktrace.
@@ -45,6 +46,28 @@ object Choreographers {
       }
     }
     return false
+  }
+
+  /**
+   * Espresso takes over the main thread queue via Interrogator.loopAndInterrogate() and runs main
+   * thread messages, including Choreographer frames, from within one of its own messages, so the
+   * current message is Espresso's. Same check as [Handlers.onCurrentMainThreadMessageFinished].
+   */
+  private fun isInEspressoMessage(): Boolean =
+    isEspressoInClasspath &&
+      MainThreadMessageSpy.currentMessageAsString?.let { "androidx.test.espresso" in it } == true
+
+  /**
+   * Instrumentation adds the test APK to the classpath of the app under test, so this finds
+   * Espresso whether it's in the app or in a separate test APK. Main thread only.
+   */
+  private val isEspressoInClasspath by lazy(LazyThreadSafetyMode.NONE) {
+    try {
+      Class.forName("androidx.test.espresso.Espresso", false, Choreographers::class.java.classLoader)
+      true
+    } catch (ignored: ClassNotFoundException) {
+      false
+    }
   }
 
   /**

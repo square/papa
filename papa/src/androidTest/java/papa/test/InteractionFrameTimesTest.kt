@@ -10,6 +10,9 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
+import androidx.test.espresso.IdlingRegistry
+import androidx.test.espresso.IdlingResource
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -196,6 +199,62 @@ class InteractionFrameTimesTest {
       }
 
       assertReportedFrameAfterDialogFirstDraw(frameRendered(), dialogFirstDrawUptime)
+    }
+  }
+
+  // Espresso runs main thread messages from within one of its own, e.g. in Espresso.onIdle(), so
+  // frames run nested in an Espresso message.
+  @Test fun finishing_in_a_frame_run_by_espresso_reports_that_frame() {
+    withInteractionClient { activity, client, frameRendered ->
+      val finishInFrame = object : IdlingResource {
+        private var started = false
+
+        @Volatile private var finished = false
+        private var callback: IdlingResource.ResourceCallback? = null
+
+        override fun getName() = "finishInFrame"
+
+        override fun registerIdleTransitionCallback(callback: IdlingResource.ResourceCallback) {
+          this.callback = callback
+        }
+
+        // Called on the main thread, from within Espresso's loop.
+        override fun isIdleNow(): Boolean {
+          if (!started) {
+            started = true
+            val content = activity.findViewById<View>(android.R.id.content)
+            var layoutRequested = false
+            content.viewTreeObserver.addOnDrawListener {
+              if (finished && !layoutRequested) {
+                layoutRequested = true
+                // The window traverses in the next frame but draws nothing, as it does when
+                // WindowManager resizes it without changing its frame.
+                content.requestLayout()
+              }
+            }
+            client.sendEvent(START)
+            content.invalidate()
+            Choreographer.getInstance().postFrameCallback {
+              client.sendEvent(FINISH)
+              finished = true
+              callback?.onTransitionToIdle()
+            }
+          }
+          return finished
+        }
+      }
+      IdlingRegistry.getInstance().register(finishInFrame)
+      try {
+        Espresso.onIdle()
+      } finally {
+        IdlingRegistry.getInstance().unregister(finishInFrame)
+      }
+
+      val frameTimes = frameRendered().frameTimes
+      assertThat(frameTimes).isInstanceOf(FrameTimes.Drawn::class.java)
+      val drawn = frameTimes as FrameTimes.Drawn
+      assertThat(drawn.missingWindowCount).isEqualTo(0)
+      assertThat(drawn.windowFrames.single().windowTitle).contains(TestActivity::class.java.name)
     }
   }
 
