@@ -1,7 +1,9 @@
 package papa.test
 
 import android.os.Build.VERSION
-import android.view.Choreographer
+import android.os.Looper
+import android.os.MessageQueue.OnFileDescriptorEventListener
+import android.os.ParcelFileDescriptor
 import android.view.MotionEvent
 import android.widget.Button
 import androidx.test.core.app.ActivityScenario
@@ -79,49 +81,40 @@ class MainThreadMessageSpyTest {
       .inOrder()
   }
 
-  @Test fun inputEventDispatching_not_in_MainThread_Message() {
+  /**
+   * Input events are dispatched from the main thread Looper's native poll, outside of any main
+   * thread message, through a file descriptor callback like the one this test registers. It uses
+   * a pipe instead of a tap so that it doesn't depend on when the platform dispatches input:
+   * touch events can also be dispatched within a Choreographer frame, when it consumes batched
+   * input.
+   */
+  @Test fun file_descriptor_events_not_in_MainThread_Message() {
     var spyEnabled: Boolean? = null
     var isInMainThreadMessage: Boolean? = null
     var currentMessageAsString: String? = null
 
-    val handledTap = CountDownLatch(1)
-    ActivityScenario.launch(TestActivity::class.java).use { scenario ->
-      dismissCheckForUpdates()
-      val blockFrame = CountDownLatch(1)
-      val waitForFrame = CountDownLatch(1)
-      scenario.onActivity { activity ->
-        activity.setContentView(
-          Button(activity).apply {
-            text = "Click Me"
-            setOnTouchListener { _, _ ->
-              spyEnabled = MainThreadMessageSpy.enabled
-              isInMainThreadMessage = MainThreadMessageSpy.isInMainThreadMessage
-              currentMessageAsString = MainThreadMessageSpy.currentMessageAsString
-              handledTap.countDown()
-              false
-            }
-          }
-        )
-        Choreographer.getInstance().postFrameCallback {
-          // unblock clicking code.
-          waitForFrame.countDown()
-          check(blockFrame.await(5, SECONDS))
-          // Giving a little time to enqueue the tap.
-          Thread.sleep(500)
-        }
+    val (readSide, writeSide) = ParcelFileDescriptor.createPipe()
+    val handledEvent = CountDownLatch(1)
+    runOnMainSync {
+      Looper.getMainLooper().queue.addOnFileDescriptorEventListener(
+        readSide.fileDescriptor,
+        OnFileDescriptorEventListener.EVENT_INPUT
+      ) { _, _ ->
+        spyEnabled = MainThreadMessageSpy.enabled
+        isInMainThreadMessage = MainThreadMessageSpy.isInMainThreadMessage
+        currentMessageAsString = MainThreadMessageSpy.currentMessageAsString
+        handledEvent.countDown()
+        // Unregisters the listener.
+        0
       }
-
-      check(waitForFrame.await(5, SECONDS))
-      // unblock frame, at this point tap should be enqueued and dequeued immediately, and not
-      // during a choreographer frame.
-      blockFrame.countDown()
-      onView(withText("Click Me")).location.sendTap()
-
-      check(handledTap.await(5, SECONDS))
-      assertThat(spyEnabled).isTrue()
-      assertThat(currentMessageAsString).isNull()
-      assertThat(isInMainThreadMessage).isFalse()
     }
+    ParcelFileDescriptor.AutoCloseOutputStream(writeSide).use { it.write(1) }
+
+    check(handledEvent.await(5, SECONDS))
+    readSide.close()
+    assertThat(spyEnabled).isTrue()
+    assertThat(currentMessageAsString).isNull()
+    assertThat(isInMainThreadMessage).isFalse()
   }
 
   @Test
