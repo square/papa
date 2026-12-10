@@ -49,6 +49,12 @@ internal object RenderedFrames {
   /** Main thread only. */
   private val frameCounter = DrawnFrameCounter()
 
+  /**
+   * When the first window drew in the current frame, Long.MIN_VALUE if no window drew in it yet.
+   * Main thread only.
+   */
+  private var currentFrameFirstDrawUptimeNanos = Long.MIN_VALUE
+
   private val frameMetricsHandler by lazy {
     val thread = HandlerThread("papa-frame-metrics")
     thread.start()
@@ -118,6 +124,24 @@ internal object RenderedFrames {
     return span
   }
 
+  /**
+   * Called on the main thread when an interaction finishes, at [finishUptimeNanos]. Returns from
+   * when window draws can show its result, to pass to [onFrameRendered].
+   *
+   * That's [finishUptimeNanos], unless the interaction finishes during a frame in which a window
+   * already drew, e.g. from View.onDraw(), when the result is being drawn: that window's
+   * OnDrawListener, which records when it drew, runs at the start of its draw, before the finish.
+   * Then all the windows that drew in that frame count, as they're presented together.
+   */
+  fun resultDrawsStartUptimeNanos(finishUptimeNanos: Long): Long {
+    Handlers.checkOnMainThread()
+    return if (currentFrameFirstDrawUptimeNanos != Long.MIN_VALUE) {
+      currentFrameFirstDrawUptimeNanos
+    } else {
+      finishUptimeNanos
+    }
+  }
+
   fun cancelIntermediateFrames(span: IntermediateFrameSpan) {
     frameMetricsHandler.post {
       openSpans -= span
@@ -126,7 +150,8 @@ internal object RenderedFrames {
 
   /**
    * Called on the main thread right after the frame that should show an interaction's result,
-   * with [startMark] where its measurements start and [finishUptimeNanos] when it finished.
+   * with [startMark] where its measurements start and [resultDrawsStartUptimeNanos] from when
+   * window draws can show its result (see [resultDrawsStartUptimeNanos]).
    * [onFrameTimes] is called on the main thread with the times of the frame that showed the
    * result, the number of frames drawn since [startMark] (including that frame), the frames
    * collected by [intermediateFrames] before it and what the main thread did since [startMark]
@@ -143,7 +168,7 @@ internal object RenderedFrames {
   fun onFrameRendered(
     startMark: InteractionStartMark,
     intermediateFrames: IntermediateFrameSpan,
-    finishUptimeNanos: Long,
+    resultDrawsStartUptimeNanos: Long,
     mainThreadDoneUptime: Duration,
     onFrameTimes: (
       frameTimes: FrameTimes,
@@ -159,7 +184,7 @@ internal object RenderedFrames {
       framesLeft = maxFramesToFirstDraw
     ) { lastMainThreadDoneUptime ->
       reportFrameTimes(
-        finishUptimeNanos,
+        resultDrawsStartUptimeNanos,
         lastMainThreadDoneUptime,
         startMark,
         intermediateFrames,
@@ -197,7 +222,7 @@ internal object RenderedFrames {
   }
 
   private fun reportFrameTimes(
-    finishUptimeNanos: Long,
+    resultDrawsStartUptimeNanos: Long,
     mainThreadDoneUptime: Duration,
     startMark: InteractionStartMark,
     span: IntermediateFrameSpan,
@@ -211,7 +236,8 @@ internal object RenderedFrames {
     val frameCount = frameCounter.framesDrawnSince(startMark.frameMark)
     val mainThread = startMark.mainThreadActivitySince()
     val windowDraws = windows.values.mapNotNull { window ->
-      window.lastDrawUptimeNanos.takeIf { it > finishUptimeNanos }?.let { window.history to it }
+      window.lastDrawUptimeNanos.takeIf { it >= resultDrawsStartUptimeNanos }
+        ?.let { window.history to it }
     }
     val mainThreadDoneNanos = mainThreadDoneUptime.inWholeNanoseconds
     fun deliver(frameTimes: FrameTimes) {
@@ -254,11 +280,13 @@ internal object RenderedFrames {
     }
   }
 
-  private fun onWindowDrew() {
+  private fun onWindowDrew(drawUptimeNanos: Long) {
     if (frameCounter.onWindowDrew()) {
+      currentFrameFirstDrawUptimeNanos = drawUptimeNanos
       // All windows draw within the same Choreographer#doFrame main thread message.
       Handlers.onCurrentMainThreadMessageFinished {
         frameCounter.onFrameEnd()
+        currentFrameFirstDrawUptimeNanos = Long.MIN_VALUE
       }
     }
   }
@@ -287,8 +315,9 @@ internal object RenderedFrames {
     rootView.viewTreeObserver.addOnDrawListener {
       // FrameMetrics only reports frames of hardware accelerated windows.
       if (Handlers.isOnMainThread && rootView.isHardwareAccelerated) {
-        trackedWindow.lastDrawUptimeNanos = System.nanoTime()
-        onWindowDrew()
+        val drawUptimeNanos = System.nanoTime()
+        trackedWindow.lastDrawUptimeNanos = drawUptimeNanos
+        onWindowDrew(drawUptimeNanos)
       }
     }
   }

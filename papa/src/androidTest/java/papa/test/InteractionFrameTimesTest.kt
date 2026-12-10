@@ -1,12 +1,15 @@
 package papa.test
 
 import android.app.Dialog
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Choreographer
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
@@ -28,10 +31,12 @@ import papa.MainThreadTriggerStack
 import papa.RemovableInteraction
 import papa.test.utilities.TestActivity
 import papa.test.utilities.dismissCheckForUpdates
+import papa.test.utilities.getOnMainSync
 import papa.test.utilities.runOnMainSync
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -199,6 +204,40 @@ class InteractionFrameTimesTest {
       }
 
       assertReportedFrameAfterDialogFirstDraw(frameRendered(), dialogFirstDrawUptime)
+    }
+  }
+
+  // E.g. an interaction that finishes when its result is drawn, from a draw modifier.
+  @Test fun finishing_while_a_window_draws_reports_that_frame() {
+    withInteractionClient { activity, client, frameRendered ->
+      val finishOnDraw = AtomicBoolean()
+      val view = getOnMainSync {
+        object : View(activity) {
+          override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (finishOnDraw.getAndSet(false)) {
+              client.sendEvent(FINISH)
+            }
+          }
+        }.also { view ->
+          activity.findViewById<ViewGroup>(android.R.id.content)
+            .addView(view, ViewGroup.LayoutParams(100, 100))
+        }
+      }
+      InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+      runOnMainSync {
+        client.sendEvent(START)
+        finishOnDraw.set(true)
+        // Something has to change on screen: RenderThread skips frames that don't change anything,
+        // and doesn't report FrameMetrics for them.
+        view.setBackgroundColor(Color.RED)
+      }
+
+      val frameTimes = frameRendered().frameTimes
+      assertThat(frameTimes).isInstanceOf(FrameTimes.Drawn::class.java)
+      val drawn = frameTimes as FrameTimes.Drawn
+      assertThat(drawn.missingWindowCount).isEqualTo(0)
+      assertThat(drawn.windowFrames.single().windowTitle).contains(TestActivity::class.java.name)
     }
   }
 

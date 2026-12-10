@@ -182,7 +182,9 @@ private class InteractionEngine<ParentEventType : Any>(
       finishingInteractions += this
       addRecordedEvent()
       updateListener.onInteractionUpdate(Finished(sentEvent, this))
-      val finishUptimeNanos = System.nanoTime()
+      val resultDrawsStartUptimeNanos = RenderedFrames.resultDrawsStartUptimeNanos(
+        finishUptimeNanos = System.nanoTime()
+      )
 
       // When compiling with Java11 we get AbstractMethodError at runtime when this is a lambda.
       @Suppress("ObjectLiteralToLambda")
@@ -194,7 +196,7 @@ private class InteractionEngine<ParentEventType : Any>(
           RenderedFrames.onFrameRendered(
             startMark = startMark,
             intermediateFrames = intermediateFrames,
-            finishUptimeNanos = finishUptimeNanos,
+            resultDrawsStartUptimeNanos = resultDrawsStartUptimeNanos,
             mainThreadDoneUptime = frameRenderedUptime
           ) { frameTimes, frameCount, intermediateFrames, mainThread ->
             updateListener.onInteractionUpdate(
