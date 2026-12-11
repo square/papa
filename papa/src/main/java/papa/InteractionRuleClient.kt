@@ -182,7 +182,7 @@ private class InteractionEngine<ParentEventType : Any>(
       finishingInteractions += this
       addRecordedEvent()
       updateListener.onInteractionUpdate(Finished(sentEvent, this))
-      val resultDrawsStartUptimeNanos = RenderedFrames.resultDrawsStartUptimeNanos(
+      val resultDrawsStartUptimeNanos = RenderedFrames.onInteractionFinished(
         finishUptimeNanos = System.nanoTime()
       )
 

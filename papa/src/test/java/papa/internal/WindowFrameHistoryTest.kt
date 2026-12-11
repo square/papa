@@ -8,9 +8,20 @@ class WindowFrameHistoryTest {
 
   private val results = mutableListOf<FrameTimes>()
 
+  /** Blocks posted with a delay, run by [runDelayed]. */
+  private val delayed = mutableListOf<Pair<Long, () -> Unit>>()
+
+  private fun window() = WindowFrameHistory { delayMillis, block -> delayed += delayMillis to block }
+
+  private fun runDelayed() {
+    val blocks = delayed.toList()
+    delayed.clear()
+    blocks.forEach { it.second() }
+  }
+
   @Test
   fun `request matches the frame already reported for the draw`() {
-    val window = WindowFrameHistory()
+    val window = window()
     window.onFrame(frame(intendedVsync = 100, drawStart = 105, renderThreadDone = 110))
 
     request(window to 104L, mainThreadDone = 107).start()
@@ -23,7 +34,7 @@ class WindowFrameHistoryTest {
 
   @Test
   fun `request waits for the frame of the draw`() {
-    val window = WindowFrameHistory()
+    val window = window()
     // Older frame, drawn before the draw the request is about.
     window.onFrame(frame(intendedVsync = 80, drawStart = 85, renderThreadDone = 90))
 
@@ -37,7 +48,7 @@ class WindowFrameHistoryTest {
 
   @Test
   fun `render thread animation frames before the main thread was done are skipped`() {
-    val window = WindowFrameHistory()
+    val window = window()
     request(window to 104L, mainThreadDone = 107).start()
 
     // Ripple frame RenderThread drew at the vsync of the main thread's frame.
@@ -51,7 +62,7 @@ class WindowFrameHistoryTest {
 
   @Test
   fun `main thread frame redrawn by render thread on the next vsync`() {
-    val window = WindowFrameHistory()
+    val window = window()
     request(window to 104L, mainThreadDone = 107).start()
 
     // RenderThread had already drawn a frame for vsync 100, so it drops the main thread's frame
@@ -66,7 +77,7 @@ class WindowFrameHistoryTest {
 
   @Test
   fun `main thread frame drawn with the next main thread frame`() {
-    val window = WindowFrameHistory()
+    val window = window()
     request(window to 104L, mainThreadDone = 107).start()
 
     // RenderThread had already drawn a frame for vsync 100 and skipped the main thread's frame.
@@ -79,7 +90,7 @@ class WindowFrameHistoryTest {
 
   @Test
   fun `later frame after dropped reports means the report is missing`() {
-    val window = WindowFrameHistory()
+    val window = window()
     request(window to 104L, mainThreadDone = 107).start()
 
     window.onFrame(
@@ -92,8 +103,8 @@ class WindowFrameHistoryTest {
 
   @Test
   fun `window whose report was dropped counts as missing when other windows reported`() {
-    val activity = WindowFrameHistory()
-    val dialog = WindowFrameHistory()
+    val activity = window()
+    val dialog = window()
     request(activity to 104L, dialog to 106L, mainThreadDone = 109).start()
 
     activity.onFrame(frame(intendedVsync = 100, drawStart = 105, renderThreadDone = 110))
@@ -109,8 +120,8 @@ class WindowFrameHistoryTest {
 
   @Test
   fun `request waits for every window and combines the latest times`() {
-    val activity = WindowFrameHistory()
-    val dialog = WindowFrameHistory()
+    val activity = window()
+    val dialog = window()
     request(activity to 104L, dialog to 106L, mainThreadDone = 109).start()
 
     activity.onFrame(frame(intendedVsync = 100, drawStart = 105, renderThreadDone = 110, present = 133))
@@ -126,8 +137,8 @@ class WindowFrameHistoryTest {
 
   @Test
   fun `window frames are in completion order and the chain flag follows the latest present`() {
-    val activity = WindowFrameHistory()
-    val dialog = WindowFrameHistory()
+    val activity = window()
+    val dialog = window()
     request(activity to 104L, dialog to 106L, mainThreadDone = 109).start()
 
     dialog.onFrame(
@@ -154,8 +165,8 @@ class WindowFrameHistoryTest {
 
   @Test
   fun `timeout completes with the windows reported so far`() {
-    val activity = WindowFrameHistory()
-    val dialog = WindowFrameHistory()
+    val activity = window()
+    val dialog = window()
     val request = request(activity to 104L, dialog to 106L, mainThreadDone = 109)
     request.start()
     activity.onFrame(frame(intendedVsync = 100, drawStart = 105, renderThreadDone = 110))
@@ -172,7 +183,7 @@ class WindowFrameHistoryTest {
 
   @Test
   fun `timeout without any report is missing frame metrics`() {
-    val window = WindowFrameHistory()
+    val window = window()
     val request = request(window to 104L, mainThreadDone = 107)
     request.start()
 
@@ -180,6 +191,100 @@ class WindowFrameHistoryTest {
 
     val missing = results.single() as FrameTimes.FrameMetricsMissing
     assertThat(missing.mainThreadDoneUptime.inWholeNanoseconds).isEqualTo(107)
+  }
+
+  @Test
+  fun `removed window gives up on its pending frame`() {
+    val activity = window()
+    val dialog = window()
+    request(activity to 104L, dialog to 106L, mainThreadDone = 109).start()
+    activity.onFrame(frame(intendedVsync = 100, drawStart = 105, renderThreadDone = 110))
+
+    dialog.onWindowRemoved()
+
+    val drawn = results.single() as FrameTimes.Drawn
+    assertThat(drawn.windowFrames).hasSize(1)
+    assertThat(drawn.missingWindowCount).isEqualTo(1)
+  }
+
+  @Test
+  fun `frame reported before the removal still counts`() {
+    val window = window()
+    request(window to 104L, mainThreadDone = 107).start()
+
+    window.onFrame(frame(intendedVsync = 100, drawStart = 105, renderThreadDone = 110))
+    window.onWindowRemoved()
+
+    assertThat(results.single()).isInstanceOf(FrameTimes.Drawn::class.java)
+  }
+
+  @Test
+  fun `request for a draw of a removed window doesn't wait`() {
+    val window = window()
+    window.onWindowRemoved()
+
+    request(window to 104L, mainThreadDone = 107).start()
+
+    assertThat(results.single()).isInstanceOf(FrameTimes.FrameMetricsMissing::class.java)
+  }
+
+  @Test
+  fun `window added again waits for its frames`() {
+    val window = window()
+    window.onWindowRemoved()
+    window.onWindowAdded()
+
+    request(window to 104L, mainThreadDone = 107).start()
+
+    assertThat(results).isEmpty()
+  }
+
+  @Test
+  fun `committed frame not reported within the timeout is missing`() {
+    val window = window()
+    request(window to 104L, mainThreadDone = 107).start()
+
+    window.onFrameCommitted(drawUptimeNanos = 104)
+    assertThat(results).isEmpty()
+    assertThat(delayed.single().first).isEqualTo(500L)
+    runDelayed()
+
+    assertThat(results.single()).isInstanceOf(FrameTimes.FrameMetricsMissing::class.java)
+  }
+
+  @Test
+  fun `committed frame reported within the timeout is drawn`() {
+    val window = window()
+    request(window to 104L, mainThreadDone = 107).start()
+    window.onFrameCommitted(drawUptimeNanos = 104)
+
+    window.onFrame(frame(intendedVsync = 100, drawStart = 105, renderThreadDone = 110))
+    runDelayed()
+
+    assertThat(results.single()).isInstanceOf(FrameTimes.Drawn::class.java)
+  }
+
+  @Test
+  fun `request for an already committed draw times out from the request`() {
+    val window = window()
+    window.onFrameCommitted(drawUptimeNanos = 104)
+    assertThat(delayed).isEmpty()
+
+    request(window to 104L, mainThreadDone = 107).start()
+    runDelayed()
+
+    assertThat(results.single()).isInstanceOf(FrameTimes.FrameMetricsMissing::class.java)
+  }
+
+  @Test
+  fun `commit of an earlier draw doesn't give up on a later draw`() {
+    val window = window()
+    request(window to 104L, mainThreadDone = 107).start()
+
+    window.onFrameCommitted(drawUptimeNanos = 90)
+
+    assertThat(delayed).isEmpty()
+    assertThat(results).isEmpty()
   }
 
   private fun request(

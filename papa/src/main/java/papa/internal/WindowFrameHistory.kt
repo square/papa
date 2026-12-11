@@ -100,11 +100,24 @@ internal class RenderedFrame(
  * Recent FrameMetrics reports of one window, and the requests waiting for one of its frames.
  * Confined to the frame metrics thread.
  */
-internal class WindowFrameHistory {
+internal class WindowFrameHistory(
+  /** Runs a block on the frame metrics thread after a delay. */
+  private val postDelayed: (delayMillis: Long, block: () -> Unit) -> Unit
+) {
 
   private val recentFrames = ArrayDeque<RenderedFrame>()
 
   private val pendingMatches = mutableListOf<PendingMatch>()
+
+  /**
+   * Whether the window was removed. Android destroys the renderer of a window before the removal
+   * is observed, which stops its FrameMetrics reports: any report still on its way was posted to
+   * the frame metrics thread before the removal, and was processed before this was set.
+   */
+  private var isRemoved = false
+
+  /** The latest draw whose frame RenderThread committed, see [onFrameCommitted]. */
+  private var committedDrawUptimeNanos = Long.MIN_VALUE
 
   private class PendingMatch(
     val request: FrameRequest,
@@ -149,7 +162,56 @@ internal class WindowFrameHistory {
         return
       }
     }
+    if (isRemoved) {
+      request.onWindowResolved(this, null)
+      return
+    }
     pendingMatches += PendingMatch(request, drawUptimeNanos)
+    if (drawUptimeNanos <= committedDrawUptimeNanos) {
+      giveUpAfterCommitTimeout(drawUptimeNanos)
+    }
+  }
+
+  fun onWindowAdded() {
+    isRemoved = false
+  }
+
+  /** Gives up on the frames that haven't been reported yet: their reports won't come. */
+  fun onWindowRemoved() {
+    isRemoved = true
+    giveUpOnDraws(upToUptimeNanos = Long.MAX_VALUE)
+  }
+
+  /**
+   * RenderThread committed the frame of the draw at [drawUptimeNanos] (and of any earlier draw),
+   * so its FrameMetrics report comes right away up to API 30, and from API 31 once
+   * SurfaceFlinger reports it took the frame's buffer, which takes a few frames.
+   * From API 31, SurfaceFlinger never reports a frame if the window is hidden first, e.g. by
+   * Dialog.hide() right after it drew, so this gives up on these draws if their report
+   * hasn't arrived [POST_COMMIT_TIMEOUT_MILLIS] after the commit.
+   */
+  fun onFrameCommitted(drawUptimeNanos: Long) {
+    if (drawUptimeNanos <= committedDrawUptimeNanos) {
+      return
+    }
+    committedDrawUptimeNanos = drawUptimeNanos
+    if (pendingMatches.any { it.drawUptimeNanos <= drawUptimeNanos }) {
+      giveUpAfterCommitTimeout(drawUptimeNanos)
+    }
+  }
+
+  private fun giveUpAfterCommitTimeout(committedDrawUptimeNanos: Long) {
+    postDelayed(POST_COMMIT_TIMEOUT_MILLIS) {
+      giveUpOnDraws(upToUptimeNanos = committedDrawUptimeNanos)
+    }
+  }
+
+  private fun giveUpOnDraws(upToUptimeNanos: Long) {
+    val givenUp = pendingMatches.filter { it.drawUptimeNanos <= upToUptimeNanos }
+    pendingMatches -= givenUp.toSet()
+    for (pendingMatch in givenUp) {
+      pendingMatch.request.onWindowResolved(this, null)
+    }
   }
 
   private class Resolution(val frame: RenderedFrame?)
@@ -196,6 +258,13 @@ internal class WindowFrameHistory {
 
   private companion object {
     const val RECENT_FRAMES_MAX = 16
+
+    /**
+     * How long after RenderThread committed a frame its FrameMetrics report can still arrive.
+     * Usually a few frames: the report waits for the GPU to finish the frame and SurfaceFlinger
+     * to take its buffer, so this leaves room for frames the GPU is slow to finish.
+     */
+    const val POST_COMMIT_TIMEOUT_MILLIS = 500L
   }
 }
 
