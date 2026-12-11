@@ -1,7 +1,8 @@
 Change Log
 ==========
 
-## Unreleased
+## Version 0.42
+_2026-12-11_
 
 * Add `WindowFrame.reportedUptime`: when PAPA received the frame's FrameMetrics report. The time from `frameCompletedUptime` to `reportedUptime` is how long Android took to deliver the report: a few milliseconds up to API 30, usually a few frames from API 31, where RenderThread sends the report once SurfaceFlinger took the frame's buffer. `FrameRendered` arrives after the reports of all the windows that drew the result's frame.
 
