@@ -62,6 +62,23 @@ class InteractionFrameTimesTest {
     }
   }
 
+  @Test fun window_frame_is_reported_after_it_completes_and_before_FrameRendered() {
+    withInteractionClient { activity, client, frameRendered ->
+      runOnMainSync {
+        client.sendEvent(START)
+        activity.window.decorView.setBackgroundColor(Color.RED)
+        client.sendEvent(FINISH)
+      }
+
+      val frameTimes = frameRendered().frameTimes
+      val receivedUptime = System.nanoTime().nanoseconds
+      assertThat(frameTimes).isInstanceOf(FrameTimes.Drawn::class.java)
+      val windowFrame = (frameTimes as FrameTimes.Drawn).windowFrames.single()
+      assertThat(windowFrame.reportedUptime).isAtLeast(windowFrame.frameCompletedUptime)
+      assertThat(windowFrame.reportedUptime).isAtMost(receivedUptime)
+    }
+  }
+
   @Test fun frame_count_starts_at_the_input_event_trigger() {
     withInteractionClient { activity, client, frameRendered ->
       val content = activity.findViewById<View>(android.R.id.content)

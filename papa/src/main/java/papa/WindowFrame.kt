@@ -122,5 +122,14 @@ data class WindowFrame(
    * the prediction can't take into account frames still queued ahead of this one, and
    * [predictedPresentUptime] may be early.
    */
-  val isPresentPredictionChainBroken: Boolean
+  val isPresentPredictionChainBroken: Boolean,
+  /**
+   * When PAPA received the frame's FrameMetrics report, on its frame metrics thread. The time
+   * from [frameCompletedUptime] to this is how long Android took to deliver the report. Up to
+   * API 30, RenderThread sends the report when it's done with the frame, so it usually arrives
+   * within a few milliseconds. From API 31, RenderThread sends it once SurfaceFlinger reports it
+   * took the frame's buffer, which usually takes a few frames. Reports also arrive later when
+   * the frame metrics thread is busy, e.g. with the reports of other windows.
+   */
+  val reportedUptime: Duration
 )
