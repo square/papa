@@ -47,6 +47,18 @@ class RenderedFrameTest {
     assertThat(windowFrame.layoutMeasure.inWholeNanoseconds).isEqualTo(5)
   }
 
+  @Test
+  fun `window frame has when its report arrived`() {
+    val windowFrame = renderedFrame(
+      intendedVsyncNanos = 1_000,
+      drawStartNanos = 1_005,
+      renderThreadDoneNanos = 1_040,
+      reportedNanos = 1_090
+    ).toWindowFrame()
+
+    assertThat(windowFrame.reportedUptime.inWholeNanoseconds).isEqualTo(1_090)
+  }
+
   private fun frameCompletedAfterVsync(nanos: Long) = renderedFrame(
     intendedVsyncNanos = 1_000,
     drawStartNanos = 1_001,

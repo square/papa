@@ -36,7 +36,9 @@ internal class RenderedFrame(
   val refreshPeriodNanos: Long,
   val predictedPresentNanos: Long,
   /** How many FrameMetrics reports of this window were dropped right before this frame. */
-  val droppedReportsBefore: Int
+  val droppedReportsBefore: Int,
+  /** When the frame's FrameMetrics report reached the frame metrics thread. */
+  val reportedNanos: Long
 ) {
   /** Whether FrameMetrics reports were dropped right before this frame. */
   val reportsDroppedBefore: Boolean
@@ -92,7 +94,8 @@ internal class RenderedFrame(
     deadline = deadlineNanos.nanoseconds,
     missedVsyncCount = missedVsyncCount,
     predictedPresentUptime = predictedPresentNanos.nanoseconds,
-    isPresentPredictionChainBroken = reportsDroppedBefore
+    isPresentPredictionChainBroken = reportsDroppedBefore,
+    reportedUptime = reportedNanos.nanoseconds
   )
 }
 

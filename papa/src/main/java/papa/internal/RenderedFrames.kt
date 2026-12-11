@@ -487,6 +487,7 @@ internal object RenderedFrames {
       metrics: FrameMetrics,
       dropCountSinceLastInvocation: Int
     ) {
+      val reportedNanos = System.nanoTime()
       val intendedVsyncNanos = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
       val vsyncNanos = metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP)
       val startDelayNanos = metrics.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION)
@@ -581,7 +582,8 @@ internal object RenderedFrames {
         deadlineNanos = deadlineNanos,
         refreshPeriodNanos = timing.refreshPeriodNanos,
         predictedPresentNanos = predictedPresentNanos,
-        droppedReportsBefore = dropCountSinceLastInvocation
+        droppedReportsBefore = dropCountSinceLastInvocation,
+        reportedNanos = reportedNanos
       )
       onFrameReported(frame)
       history.onFrame(frame)

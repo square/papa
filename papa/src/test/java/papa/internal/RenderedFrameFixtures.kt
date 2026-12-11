@@ -16,7 +16,8 @@ internal fun renderedFrame(
   deadlineNanos: Long = 16,
   refreshPeriodNanos: Long = 16,
   isFirstDraw: Boolean = false,
-  windowTitle: CharSequence? = null
+  windowTitle: CharSequence? = null,
+  reportedNanos: Long = frameCompletedNanos
 ) = RenderedFrame(
   windowTitle = windowTitle,
   isFirstDraw = isFirstDraw,
@@ -37,5 +38,6 @@ internal fun renderedFrame(
   deadlineNanos = deadlineNanos,
   refreshPeriodNanos = refreshPeriodNanos,
   predictedPresentNanos = predictedPresentNanos,
-  droppedReportsBefore = droppedReportsBefore
+  droppedReportsBefore = droppedReportsBefore,
+  reportedNanos = reportedNanos
 )
