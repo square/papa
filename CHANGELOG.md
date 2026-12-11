@@ -1,6 +1,13 @@
 Change Log
 ==========
 
+## Unreleased
+
+* Fix `FrameRendered` waiting 5 seconds for a FrameMetrics report that won't come, then reporting `FrameMetricsMissing` or `Drawn` with `missingWindowCount` ≥ 1. PAPA waits for the report of every window that drew the result's frame, and some never come:
+  * A window removed right after it drew, e.g. a dialog dismissed in the next main thread message. From API 31, a window's report is sent once SurfaceFlinger takes the frame's buffer, and removing the window first cancels it. PAPA now stops waiting for a window when it's removed. A report sent before the removal still counts.
+  * A window hidden right after it drew, e.g. by `Dialog.hide()`, from API 31. While an interaction waits for its result, PAPA now watches when RenderThread commits each window's frame (`ViewTreeObserver.registerFrameCommitCallback()`), and stops waiting for a report 500 ms after the commit.
+  * Up to API 29, a window that traverses without any view invalidated, e.g. after `requestLayout()` on a view whose layout doesn't change, runs its OnDrawListeners but doesn't render a frame. PAPA now ignores these draws.
+
 ## Version 0.40
 _2026-12-10_
 

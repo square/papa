@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
+import androidx.annotation.RequiresApi
 import curtains.Curtains
 import curtains.OnRootViewsChangedListener
 import curtains.phoneWindow
@@ -55,6 +56,13 @@ internal object RenderedFrames {
    */
   private var currentFrameFirstDrawUptimeNanos = Long.MIN_VALUE
 
+  /**
+   * How many finished interactions are waiting for the frame showing their result. While there
+   * are any, PAPA watches when RenderThread commits the frames of each window, see
+   * [watchFrameCommit]. Main thread only.
+   */
+  private var resultFramesPending = 0
+
   private val frameMetricsHandler by lazy {
     val thread = HandlerThread("papa-frame-metrics")
     thread.start()
@@ -81,7 +89,10 @@ internal object RenderedFrames {
     if (added) {
       track(rootView, attachedUptimeNanos = System.nanoTime())
     } else {
-      rootView.phoneWindow?.let { windows[it] }?.isAttached = false
+      rootView.phoneWindow?.let { windows[it] }?.let { trackedWindow ->
+        trackedWindow.isAttached = false
+        frameMetricsHandler.post { trackedWindow.history.onWindowRemoved() }
+      }
     }
   }
 
@@ -125,16 +136,18 @@ internal object RenderedFrames {
   }
 
   /**
-   * Called on the main thread when an interaction finishes, at [finishUptimeNanos]. Returns from
-   * when window draws can show its result, to pass to [onFrameRendered].
+   * Called on the main thread when an interaction finishes, at [finishUptimeNanos], before
+   * [onFrameRendered]. Returns from when window draws can show its result, to pass to
+   * [onFrameRendered].
    *
    * That's [finishUptimeNanos], unless the interaction finishes during a frame in which a window
    * already drew, e.g. from View.onDraw(), when the result is being drawn: that window's
    * OnDrawListener, which records when it drew, runs at the start of its draw, before the finish.
    * Then all the windows that drew in that frame count, as they're presented together.
    */
-  fun resultDrawsStartUptimeNanos(finishUptimeNanos: Long): Long {
+  fun onInteractionFinished(finishUptimeNanos: Long): Long {
     Handlers.checkOnMainThread()
+    resultFramesPending++
     return if (currentFrameFirstDrawUptimeNanos != Long.MIN_VALUE) {
       currentFrameFirstDrawUptimeNanos
     } else {
@@ -151,7 +164,7 @@ internal object RenderedFrames {
   /**
    * Called on the main thread right after the frame that should show an interaction's result,
    * with [startMark] where its measurements start and [resultDrawsStartUptimeNanos] from when
-   * window draws can show its result (see [resultDrawsStartUptimeNanos]).
+   * window draws can show its result (see [onInteractionFinished]).
    * [onFrameTimes] is called on the main thread with the times of the frame that showed the
    * result, the number of frames drawn since [startMark] (including that frame), the frames
    * collected by [intermediateFrames] before it and what the main thread did since [startMark]
@@ -233,6 +246,7 @@ internal object RenderedFrames {
       mainThread: MainThreadActivity
     ) -> Unit
   ) {
+    resultFramesPending--
     val frameCount = frameCounter.framesDrawnSince(startMark.frameMark)
     val mainThread = startMark.mainThreadActivitySince()
     val windowDraws = windows.values.mapNotNull { window ->
@@ -309,17 +323,55 @@ internal object RenderedFrames {
       }
     }
     trackedWindow.isAttached = true
+    frameMetricsHandler.post { trackedWindow.history.onWindowAdded() }
     trackedWindow.attachedUptimeNanos = attachedUptimeNanos
-    // A root view gets a new ViewTreeObserver every time it's attached, so this listener is added
-    // every time the root view is added.
+    // A root view gets a new ViewTreeObserver every time it's attached, so these listeners are
+    // added every time the root view is added.
+    if (Build.VERSION.SDK_INT >= 29) {
+      rootView.viewTreeObserver.addOnPreDrawListener {
+        if (resultFramesPending > 0 && Handlers.isOnMainThread && rootView.isHardwareAccelerated) {
+          watchFrameCommit(rootView, trackedWindow)
+        }
+        true
+      }
+    }
     rootView.viewTreeObserver.addOnDrawListener {
       // FrameMetrics only reports frames of hardware accelerated windows.
-      if (Handlers.isOnMainThread && rootView.isHardwareAccelerated) {
+      if (Handlers.isOnMainThread && rootView.isHardwareAccelerated &&
+        trackedWindow.rendersFrame(rootView)
+      ) {
         val drawUptimeNanos = System.nanoTime()
         trackedWindow.lastDrawUptimeNanos = drawUptimeNanos
+        trackedWindow.pendingFrameCommit?.let { frameCommit ->
+          frameCommit.drawUptimeNanos = drawUptimeNanos
+          trackedWindow.pendingFrameCommit = null
+        }
         onWindowDrew(drawUptimeNanos)
       }
     }
+  }
+
+  /**
+   * Called before [rootView] draws, while an interaction waits for the frame showing its result:
+   * tells the window's [WindowFrameHistory] when RenderThread committed the frame of that draw.
+   * The callback has to be registered before the draw: ViewRootImpl collects the frame commit
+   * callbacks before it runs the OnDrawListeners.
+   */
+  @RequiresApi(29)
+  private fun watchFrameCommit(rootView: View, trackedWindow: TrackedWindow) {
+    val frameCommit = FrameCommit()
+    trackedWindow.pendingFrameCommit = frameCommit
+    rootView.viewTreeObserver.registerFrameCommitCallback {
+      val drawUptimeNanos = frameCommit.drawUptimeNanos
+      if (drawUptimeNanos != Long.MIN_VALUE) {
+        frameMetricsHandler.post { trackedWindow.history.onFrameCommitted(drawUptimeNanos) }
+      }
+    }
+  }
+
+  private class FrameCommit {
+    /** When the window drew the frame, Long.MIN_VALUE if it didn't. Main thread only. */
+    var drawUptimeNanos = Long.MIN_VALUE
   }
 
   private fun registerDisplayListener(context: Context) {
@@ -365,6 +417,23 @@ internal object RenderedFrames {
     /** Main thread only. */
     var isAttached = false
 
+    /** See [watchFrameCommit]. Main thread only. */
+    var pendingFrameCommit: FrameCommit? = null
+
+    /**
+     * Whether the draw that [rootView] is starting renders a frame, which gets a FrameMetrics
+     * report. Up to API 29, ViewRootImpl only hands a frame to RenderThread if a view was
+     * invalidated, the window draws for the first time, or it has to redraw everything, e.g.
+     * after a resize, which invalidates the root view. A window that traverses for a layout that
+     * changes nothing runs its OnDrawListeners but renders nothing. From API 30, it does render a
+     * frame then.
+     */
+    fun rendersFrame(rootView: View): Boolean {
+      return Build.VERSION.SDK_INT >= 30 ||
+        rootView.isDirty ||
+        lastDrawUptimeNanos <= attachedUptimeNanos
+    }
+
     /**
      * When the window's root view was last added, Long.MIN_VALUE if it already was when PAPA
      * started tracking windows. Main thread only.
@@ -393,7 +462,9 @@ internal object RenderedFrames {
     }
 
     /** Frame metrics thread only. */
-    val history = WindowFrameHistory()
+    val history = WindowFrameHistory { delayMillis, block ->
+      frameMetricsHandler.postDelayed(block, delayMillis)
+    }
 
     /** Frame metrics thread only. */
     private val presentPredictor = PresentPredictor()

@@ -41,6 +41,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
 
 class InteractionFrameTimesTest {
 
@@ -295,6 +296,132 @@ class InteractionFrameTimesTest {
       assertThat(drawn.missingWindowCount).isEqualTo(0)
       assertThat(drawn.windowFrames.single().windowTitle).contains(TestActivity::class.java.name)
     }
+  }
+
+  // From API 31, a window removed right after it drew never gets the FrameMetrics report of that
+  // frame. Up to API 30, the report arrives before PAPA sees the removal.
+  @Test fun window_removed_after_drawing_the_result_is_not_waited_for() {
+    withInteractionClient { activity, client, frameRendered ->
+      val (dialog, text) = showDrawnDialog(activity)
+      val finishUptime = AtomicLong()
+      runOnMainSync {
+        dialog.window!!.decorView.viewTreeObserver.addOnDrawListener(
+          onFirstDraw { Handler(Looper.getMainLooper()).post { dialog.dismiss() } }
+        )
+        client.sendEvent(START)
+        text.text = "Changed"
+        client.sendEvent(FINISH)
+        finishUptime.set(System.nanoTime())
+      }
+
+      val rendered = frameRendered()
+      assertDeliveredWithoutWaitingForMissingReports(finishUptime)
+      assertThat(rendered.frameTimes).isNotInstanceOf(FrameTimes.NotDrawn::class.java)
+    }
+  }
+
+  // From API 31, a window hidden right after it drew sometimes never gets the FrameMetrics report
+  // of that frame: PAPA stops waiting for it shortly after RenderThread committed the frame.
+  @Test fun window_hidden_after_drawing_the_result_is_not_waited_for() {
+    withInteractionClient { activity, client, frameRendered ->
+      val (dialog, text) = showDrawnDialog(activity)
+      val finishUptime = AtomicLong()
+      runOnMainSync {
+        dialog.window!!.decorView.viewTreeObserver.addOnDrawListener(
+          onFirstDraw { Handler(Looper.getMainLooper()).post { dialog.hide() } }
+        )
+        client.sendEvent(START)
+        text.text = "Changed"
+        client.sendEvent(FINISH)
+        finishUptime.set(System.nanoTime())
+      }
+
+      val rendered = frameRendered()
+      assertDeliveredWithoutWaitingForMissingReports(finishUptime)
+      assertThat(rendered.frameTimes).isNotInstanceOf(FrameTimes.NotDrawn::class.java)
+      runOnMainSync { dialog.dismiss() }
+    }
+  }
+
+  // Up to API 29, a window that traverses without any view invalidated doesn't render a frame,
+  // so it doesn't get a FrameMetrics report.
+  @Test fun window_traversing_without_changes_is_not_waited_for() {
+    withInteractionClient { activity, client, frameRendered ->
+      val (dialog, text) = showDrawnDialog(activity)
+      val content = activity.findViewById<View>(android.R.id.content)
+      val finishUptime = AtomicLong()
+      runOnMainSync {
+        client.sendEvent(START)
+        content.setBackgroundColor(Color.RED)
+        text.requestLayout()
+        client.sendEvent(FINISH)
+        finishUptime.set(System.nanoTime())
+      }
+
+      val frameTimes = frameRendered().frameTimes
+      assertDeliveredWithoutWaitingForMissingReports(finishUptime)
+      assertThat(frameTimes).isInstanceOf(FrameTimes.Drawn::class.java)
+      val drawn = frameTimes as FrameTimes.Drawn
+      assertThat(drawn.missingWindowCount).isEqualTo(0)
+      assertThat(drawn.windowFrames.map { it.windowTitle }).contains(
+        activity.window.attributes.title.toString()
+      )
+      runOnMainSync { dialog.dismiss() }
+    }
+  }
+
+  @Test fun only_a_window_traversing_without_changes_is_not_waited_for() {
+    withInteractionClient { activity, client, frameRendered ->
+      val (dialog, text) = showDrawnDialog(activity)
+      val finishUptime = AtomicLong()
+      runOnMainSync {
+        client.sendEvent(START)
+        text.requestLayout()
+        client.sendEvent(FINISH)
+        finishUptime.set(System.nanoTime())
+      }
+
+      val frameTimes = frameRendered().frameTimes
+      assertDeliveredWithoutWaitingForMissingReports(finishUptime)
+      if (Build.VERSION.SDK_INT <= 29) {
+        assertThat(frameTimes).isInstanceOf(FrameTimes.NotDrawn::class.java)
+      } else {
+        // From API 30 that window renders a frame.
+        assertThat(frameTimes).isInstanceOf(FrameTimes.Drawn::class.java)
+        assertThat((frameTimes as FrameTimes.Drawn).missingWindowCount).isEqualTo(0)
+      }
+      runOnMainSync { dialog.dismiss() }
+    }
+  }
+
+  private fun showDrawnDialog(activity: TestActivity): Pair<Dialog, TextView> {
+    val dialogAndText = getOnMainSync {
+      val text = TextView(activity).apply { text = "Dialog" }
+      Dialog(activity).apply {
+        setContentView(text)
+        show()
+      } to text
+    }
+    // Let the dialog draw and report its first frames.
+    InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+    Thread.sleep(200)
+    return dialogAndText
+  }
+
+  private fun onFirstDraw(block: () -> Unit) = object : ViewTreeObserver.OnDrawListener {
+    private var drew = false
+    override fun onDraw() {
+      if (!drew) {
+        drew = true
+        block()
+      }
+    }
+  }
+
+  /** PAPA gives up on a missing report after 5 seconds when nothing tells it the report won't come. */
+  private fun assertDeliveredWithoutWaitingForMissingReports(finishUptime: AtomicLong) {
+    val elapsed = (System.nanoTime() - finishUptime.get()).nanoseconds
+    assertWithMessage("Time from finish to FrameRendered").that(elapsed).isLessThan(2.seconds)
   }
 
   private fun showDialog(
