@@ -1,7 +1,8 @@
 Change Log
 ==========
 
-## Unreleased
+## Version 0.41
+_2026-12-11_
 
 * Fix `FrameRendered` waiting 5 seconds for a FrameMetrics report that won't come, then reporting `FrameMetricsMissing` or `Drawn` with `missingWindowCount` ≥ 1. PAPA waits for the report of every window that drew the result's frame, and some never come:
   * A window removed right after it drew, e.g. a dialog dismissed in the next main thread message. From API 31, a window's report is sent once SurfaceFlinger takes the frame's buffer, and removing the window first cancels it. PAPA now stops waiting for a window when it's removed. A report sent before the removal still counts.
