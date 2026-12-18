@@ -30,11 +30,17 @@ object SafeTraceSetup {
    * If msg.callback is not null then the result is msg.callback + msg.target + msg.what.
    *
    * Any "Continuation at " prefix in msg.callback is removed.
+   *
+   * Strings that don't match this pattern are returned as is: [MainThreadMessageSpy] also reports
+   * the dispatching of input events, e.g. `Dispatching MotionEvent ACTION_DOWN`.
    */
   fun cleanUpMainThreadSectionName(log: String): String {
     val logNoPrefix = log.removePrefix(">>>>> Dispatching to ")
     val indexOfWhat = logNoPrefix.lastIndexOf(": ")
     val indexOfCallback = logNoPrefix.indexOf("} ")
+    if (indexOfCallback == -1 || indexOfWhat < indexOfCallback + 2) {
+      return logNoPrefix
+    }
 
     val targetHandler = logNoPrefix.substring(0, indexOfCallback + 1)
     val what = logNoPrefix.substring(indexOfWhat + 2)

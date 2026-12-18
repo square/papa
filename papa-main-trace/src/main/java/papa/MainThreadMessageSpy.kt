@@ -4,6 +4,28 @@ import android.os.Build.VERSION
 import android.os.Looper
 import java.util.concurrent.CopyOnWriteArrayList
 
+/**
+ * Surfaces the main thread messages to [Tracer]s, and tells which one is running
+ * ([currentMessageAsString]).
+ *
+ * It relies on the main [Looper] logging each message it dispatches, so on its own it only sees
+ * work that runs within a main thread message. Touch and key events are dispatched outside of
+ * messages, from [android.os.MessageQueue] polling its file descriptors. When PAPA's input event
+ * tracking is on (the `papa_track_input_events` resource, the default), the dispatching of each
+ * touch or key event to an Activity or Dialog window that doesn't already run within a main thread
+ * message counts as a message too: [currentMessageAsString] describes the event, e.g.
+ * `Dispatching MotionEvent ACTION_DOWN`, tracers get called before and after, and
+ * [Handlers.onCurrentMainThreadMessageFinished] runs at the end of the dispatch. Apps can turn this
+ * off by setting the `papa_spy_input_dispatch` resource to false.
+ *
+ * Some main thread work still runs outside of any message, and isn't reported:
+ * - Idle handlers ([android.os.MessageQueue.IdleHandler]).
+ * - Input events dispatched to windows that aren't an Activity or Dialog window, e.g. a
+ *   PopupWindow or a Compose Popup.
+ * - Key events that the window doesn't handle, which Android then uses for focus navigation.
+ * - Sensor events and other file descriptor callbacks
+ *   ([android.os.MessageQueue.OnFileDescriptorEventListener]).
+ */
 object MainThreadMessageSpy {
 
   fun interface Tracer {
@@ -27,7 +49,8 @@ object MainThreadMessageSpy {
    * Must be called only from the main thread.
    * Null if [enabled] is false or if the code calling this (from the main thread) is running
    * from outside the dispatching of a main thread message. For example,
-   * [MessageQueue.nativePollOnce] may invoke input event dispatching code directly.
+   * [android.os.MessageQueue] may invoke idle handlers or file descriptor callbacks directly.
+   * The dispatching of touch and key events counts as a message, see [MainThreadMessageSpy].
    */
   var currentMessageAsString: String? = null
     private set
@@ -100,6 +123,41 @@ object MainThreadMessageSpy {
     currentMessageAsString = null
     enabled = false
     Looper.getMainLooper().setMessageLogging(null)
+  }
+
+  /**
+   * Reports the dispatching of an input event to tracers as if it was a main thread message,
+   * unless it already runs within one, e.g. a MOVE event that the Choreographer frame consumes,
+   * or an event a test dispatches from a main thread message.
+   *
+   * @param describeInput the [currentMessageAsString] while [dispatch] runs, without the
+   * `Dispatching ` prefix. Only called when the dispatching is reported.
+   */
+  internal fun <T> onInputDispatch(
+    describeInput: () -> String,
+    dispatch: () -> T
+  ): T {
+    // Windows with their own UI thread aren't supported.
+    if (!enabled || !Handlers.isOnMainThread || currentMessageAsString != null) {
+      return dispatch()
+    }
+    val inputAsString = "Dispatching ${describeInput()}"
+    currentMessageAsString = inputAsString
+    for (tracer in tracers) {
+      tracer.onMessageDispatch(inputAsString, before = true)
+    }
+    try {
+      return dispatch()
+    } finally {
+      // Like the Looper logging, stopSpyingMainThreadDispatching() in the middle of a dispatch
+      // skips the after calls.
+      if (enabled) {
+        for (tracer in tracers) {
+          tracer.onMessageDispatch(inputAsString, before = false)
+        }
+        currentMessageAsString = null
+      }
+    }
   }
 
   /**

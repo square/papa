@@ -1,6 +1,16 @@
 Change Log
 ==========
 
+## Unreleased
+
+* `MainThreadMessageSpy` now also covers the dispatching of touch and key events. Android dispatches these outside of any main thread message, so the spy didn't see them, even though app code that handles input runs there, e.g. touch listeners, Compose pointer input handlers and Compose `clickable` callbacks. Now, when PAPA's input event tracking is on (the `papa_track_input_events` resource, the default) and the spy is on (the default, except on API 28), the dispatching of each touch or key event to an Activity or Dialog window counts as a main thread message, unless it already runs within one, e.g. a MOVE event consumed by a Choreographer frame:
+  * `MainThreadMessageSpy.currentMessageAsString` describes the event, e.g. `Dispatching MotionEvent ACTION_DOWN` or `Dispatching KeyEvent ACTION_DOWN KEYCODE_ENTER`, and `isInMainThreadMessage` is true.
+  * Tracers get `onMessageDispatch()` with `before = true` before the dispatch and `before = false` after.
+  * `Handlers.onCurrentMainThreadMessageFinished()` runs its block at the end of the dispatch, instead of posting it at the front of the main thread queue. `mainThreadMessageScopedLazy` values are cleared then too.
+  * `MainThreadActivity.WithLooperSpy` counts the dispatching in `busyDuration` and `messageCount`, and it can be the `longestMessage`. PAPA's main thread trigger tracking (`papa_track_main_thread_triggers`) pushes a `main-message` trigger for it, and main thread message tracing adds a trace section for it.
+  * Set the new `papa_spy_input_dispatch` resource to false to turn this off.
+  * Some main thread work still runs outside of any message and isn't covered: idle handlers, input events in windows that aren't an Activity or Dialog window (e.g. PopupWindow, Compose Popup), key events that the window doesn't handle and that Android then uses for focus navigation, and sensor events and other file descriptor callbacks.
+
 ## Version 0.42
 _2026-12-11_
 

@@ -25,6 +25,7 @@ internal object ApplicationHolder {
     }
     val resources = application.resources
     if (resources.getBoolean(R.bool.papa_track_input_events)) {
+      InputTracker.spyInputDispatch = resources.getBoolean(R.bool.papa_spy_input_dispatch)
       InputTracker.install()
     }
     FrozenFrameOnTouchDetector.install()
