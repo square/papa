@@ -29,9 +29,11 @@ sealed interface MainThreadActivity {
     override val cpuDuration: Duration,
     /**
      * Time spent running the main thread messages that finished during the span. A message that
-     * started before the span counts in full. The rest of the span, the main thread was idle or
-     * dispatching input events, which run outside of messages: the interaction was waiting on
-     * something else, e.g. the network, a background thread or a delay.
+     * started before the span counts in full. The dispatching of touch and key events counts as a
+     * message, see [MainThreadMessageSpy]. The rest of the span, the main thread was idle, or
+     * running work that is outside of messages and that [MainThreadMessageSpy] doesn't cover, e.g.
+     * idle handlers: the interaction was mostly waiting on something else, e.g. the network, a
+     * background thread or a delay.
      */
     val busyDuration: Duration,
     /**
@@ -48,7 +50,8 @@ sealed interface MainThreadActivity {
 data class MainThreadMessage(
   /**
    * The message as Looper logs it, without the `>>>>> Dispatching to ` prefix: its Handler, its
-   * callback and its `what`.
+   * callback and its `what`. For the dispatching of an input event, which PAPA counts as a
+   * message, it describes the event instead, e.g. `Dispatching MotionEvent ACTION_UP`.
    */
   val description: String,
   /** When the message started running, [System.nanoTime] based like [SentEvent.uptime]. */
