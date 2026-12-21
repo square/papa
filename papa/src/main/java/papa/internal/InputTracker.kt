@@ -9,6 +9,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.AbsListView
 import curtains.Curtains
+import curtains.DispatchState
 import curtains.KeyEventInterceptor
 import curtains.OnRootViewAddedListener
 import curtains.TouchEventInterceptor
@@ -18,6 +19,7 @@ import curtains.touchEventInterceptors
 import curtains.windowAttachCount
 import papa.InputEventTrigger
 import papa.InteractionTriggerWithPayload
+import papa.MainThreadMessageSpy
 import papa.MainThreadTriggerStack
 import papa.SafeTrace
 import papa.internal.FrozenFrameOnTouchDetector.findPressedView
@@ -28,9 +30,31 @@ internal object InputTracker {
 
   private val handler = Handler(Looper.getMainLooper())
 
+  /**
+   * Whether the dispatching of input events counts as a main thread message for
+   * [MainThreadMessageSpy], when it doesn't already run within one. Set from the
+   * `papa_spy_input_dispatch` resource. Main thread only.
+   */
+  var spyInputDispatch = true
+
   private val listener = OnRootViewAddedListener { view ->
     view.phoneWindow?.let { window ->
       if (view.windowAttachCount == 0) {
+        // Input events are dispatched from the main thread Looper's native poll, outside of any
+        // main thread message, so MainThreadMessageSpy doesn't see them on its own. These
+        // interceptors report the dispatching as a message, so that tracers and
+        // Handlers.onCurrentMainThreadMessageFinished() cover it. They're added first so that
+        // they wrap the interceptors PAPA adds after, including the ones below.
+        window.touchEventInterceptors += TouchEventInterceptor { motionEvent, dispatch ->
+          spyOnInputDispatch({ "MotionEvent ${MotionEvent.actionToString(motionEvent.action)}" }) {
+            dispatch(motionEvent)
+          }
+        }
+        window.keyEventInterceptors += KeyEventInterceptor { keyEvent, dispatch ->
+          spyOnInputDispatch({ "KeyEvent ${keyEvent.name}" }) {
+            dispatch(keyEvent)
+          }
+        }
         window.touchEventInterceptors += TouchEventInterceptor { motionEvent, dispatch ->
           // Note: what if we get 2 taps in a single dispatch loop? Then we're simply posting the
           // following: (recordTouch, onClick, clearTouch, recordTouch, onClick, clearTouch).
@@ -151,6 +175,17 @@ internal object InputTracker {
           }
         }
       }
+    }
+  }
+
+  private fun spyOnInputDispatch(
+    describeInput: () -> String,
+    dispatch: () -> DispatchState
+  ): DispatchState {
+    return if (spyInputDispatch) {
+      InputDispatchSpyBridge.onInputDispatch(describeInput, dispatch)
+    } else {
+      dispatch()
     }
   }
 

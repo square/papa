@@ -12,6 +12,7 @@
 
   <application>
     <activity android:name="papa.test.utilities.TestActivity" />
+    <activity android:name="papa.test.utilities.ComposeTestActivity" />
   </application>
 </manifest>
 
