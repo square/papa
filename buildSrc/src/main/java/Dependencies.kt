@@ -13,6 +13,8 @@ object Dependencies {
     const val Android = "com.android.tools.build:gradle:8.11.1"
     const val MavenPublish = "com.vanniktech:gradle-maven-publish-plugin:0.32.0"
     val Kotlin = "org.jetbrains.kotlin:kotlin-gradle-plugin:${Versions.KotlinCompiler}"
+    val ComposeCompilerPlugin =
+      "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable:${Versions.KotlinCompiler}"
     const val Ktlint = "org.jlleitschuh.gradle:ktlint-gradle:12.3.0"
     const val AndroidXAnnotation = "androidx.annotation:annotation:1.1.0"
     const val BinaryCompatibility = "org.jetbrains.kotlinx:binary-compatibility-validator:0.18.1"
@@ -32,6 +34,9 @@ object Dependencies {
   const val Material = "com.google.android.material:material:1.6.0"
 
   object InstrumentationTests {
+    const val Activity = "androidx.activity:activity:1.11.0"
+    const val ComposeFoundation = "androidx.compose.foundation:foundation:1.9.5"
+    const val ComposeUi = "androidx.compose.ui:ui:1.9.5"
     const val Core = "androidx.test:core:${Versions.AndroidXTest}"
     const val Espresso = "androidx.test.espresso:espresso-core:3.5.1"
     const val JUnit = "androidx.test.ext:junit:1.1.5"

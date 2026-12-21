@@ -42,7 +42,19 @@ tasks.withType<KotlinCompile> {
   }
 }
 
+// Instrumentation tests have Compose UI. The Compose compiler plugin is only added to their
+// compilation: the Kotlin Compose Gradle plugin would add it to every compilation, and it fails
+// without the Compose runtime on the classpath.
+val composeCompilerPlugin by configurations.creating
+
+tasks.withType<KotlinCompile>().configureEach {
+  if (name.endsWith("AndroidTestKotlin")) {
+    pluginClasspath.from(composeCompilerPlugin)
+  }
+}
+
 dependencies {
+  composeCompilerPlugin(Dependencies.Build.ComposeCompilerPlugin)
 
   api(project(":papa-main-trace"))
   api(project(":papa-safetrace"))
@@ -56,6 +68,9 @@ dependencies {
   testImplementation(Dependencies.Robolectric)
   testImplementation(Dependencies.Truth)
 
+  androidTestImplementation(Dependencies.InstrumentationTests.Activity)
+  androidTestImplementation(Dependencies.InstrumentationTests.ComposeFoundation)
+  androidTestImplementation(Dependencies.InstrumentationTests.ComposeUi)
   androidTestImplementation(Dependencies.InstrumentationTests.Core)
   androidTestImplementation(Dependencies.InstrumentationTests.Espresso)
   androidTestImplementation(Dependencies.InstrumentationTests.JUnit)
